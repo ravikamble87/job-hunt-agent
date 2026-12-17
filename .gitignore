@@ -31,3 +31,11 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local secrets ###
+.env
+deploy/.env
+
+### Local secrets ###
+.env
+deploy/.env
