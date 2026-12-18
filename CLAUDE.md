@@ -58,12 +58,14 @@ The V1 schema encodes most of the intended design:
 - **Commit messages** follow Conventional Commits with a scope, e.g. `feat(db): ...`, `build(deploy): ...`.
 
 ## How to work with me
-- I write the implementation myself. Act as reviewer and guide: explain concepts,
-  point out bugs and risks, suggest fixes. Do not write or edit production code
-  unless I explicitly ask for it in that message.
-- For anything bigger than a one-line fix, propose a plan first and wait for my OK.
-- When a build or test fails, find and explain the root cause before changing anything.
-- Prefer small, reviewable changes; one concern per commit.
+- Implement the changes I ask for, but plan first: for anything bigger than a one-line
+  fix, show a file-by-file plan and wait for my OK before editing.
+- After implementing, explain the key design decisions and any non-obvious lines,
+  so I can defend the code in an interview.
+- Keep changes small and focused: one concern per change, matching the task I gave.
+- Run ./mvnw -B verify after changes; if something fails, explain the root cause
+  before fixing it.
+- Never commit or push without my OK.
 
 ## Rules the code does not show yet
 - Business dates (run_date, due dates, "today") are in Asia/Kolkata, computed from an
