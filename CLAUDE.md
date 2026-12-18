@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: it proposes, the user decides.** The agent never applies, sends, connects or replies on its own; every outward action is a draft awaiting approval.
 
-Status: Phase 0 (foundation). The build, container image, CI, domain enums, V1 database schema and the once-a-day run lock (`RunTrigger`, `POST /api/runs/trigger`) exist. Triggering only records a `RUNNING` row; no run steps execute yet. The Spring AI BOM is imported but no Spring AI dependency is used. The README describes much that is planned; check the code before assuming a feature exists.
+Status: Phase 0 (foundation). The build, container image, CI, domain enums, database schema (V1 core, V2 companies) and the once-a-day run lock (`RunTrigger`, `POST /api/runs/trigger`) exist. Triggering only records a `RUNNING` row; no run steps execute yet. The Spring AI BOM is imported but no Spring AI dependency is used. The README describes much that is planned; check the code before assuming a feature exists.
 
 ## Commands
 
@@ -46,6 +46,8 @@ The V1 schema encodes most of the intended design:
 - `run_step`: steps 1-8 of a run, with input, output, evidence and guardrail results as `jsonb`, plus prompt version and cost.
 - `action_item`: proposed actions with their drafts. They outlive the run that created them (`ON DELETE SET NULL`), whereas run steps cascade.
 - `llm_cost_ledger` and `budget`: every LLM call is meant to go through a single gateway that writes a ledger row and enforces the budget (alert at `alert_pct`, refuse calls at 100% when `hard_stop`). Costs are in INR.
+
+The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). No code reads or writes them yet.
 
 ## Conventions
 
