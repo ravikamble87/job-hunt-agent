@@ -37,6 +37,7 @@ job-hunt-agent/
 ├─ pom.xml                     parent POM: Spring Boot parent, Spring AI BOM, Java 21
 ├─ job-hunt-agent-domain/      domain enums and records
 ├─ job-hunt-agent-app/         Spring Boot application and Dockerfile
+├─ docs/adr/                   architecture decision records: what was chosen and why
 ├─ docs/dev-log/               build journal: what was built, what broke, how it was fixed
 └─ .github/workflows/          CI pipeline
 ```
@@ -78,6 +79,10 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [CI pipeline](docs/dev-log/2026-12-11-phase-0-ci-pipeline.md): GitHub Actions build and image jobs
 - [Run lock](docs/dev-log/2026-12-18-phase-0-run-lock.md): one run per Indian calendar day through a unique constraint, contract tests with a controlled clock
 - [CI actions upgrade](docs/dev-log/2026-12-18-phase-0-ci-actions-upgrade.md): GitHub Actions moved to their Node 24 majors
+
+## Architecture decisions
+
+- [ADR 0001](docs/adr/0001-jdbc-over-jpa.md): JDBC instead of JPA for persistence
 
 ## Author
 
