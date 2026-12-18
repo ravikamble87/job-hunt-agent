@@ -63,7 +63,7 @@ The application needs PostgreSQL to start; a Docker Compose stack for local runs
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Multi-module build, container image, CI | Done |
-| 0 | Docker Compose stack, database schema, daily run lock | In progress |
+| 0 | Docker Compose stack, database schema, daily run lock | Done |
 | 1 | OAuth2 login, candidate profile and keyword bank | Planned |
 | 2–3 | Daily brief: status check, next-step drafts, structured output, fact validators, cost gateway, dashboard | Planned (Core MVP) |
 | 3 | RAG on pgvector, careers-page watcher, injection defences, token and latency metrics | Planned (Core MVP) |
@@ -76,6 +76,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Project skeleton](docs/dev-log/2026-12-09-phase-0-project-skeleton.md): multi-module Maven, Spring Boot 4 parent chain, the PostgreSQL `Asia/Calcutta` timezone issue
 - [Container image](docs/dev-log/2026-12-09-phase-0-container-image.md): multi-stage build, layered jar, BuildKit cache mount
 - [CI pipeline](docs/dev-log/2026-12-11-phase-0-ci-pipeline.md): GitHub Actions build and image jobs
+- [Run lock](docs/dev-log/2026-12-18-phase-0-run-lock.md): one run per Indian calendar day through a unique constraint, contract tests with a controlled clock
 
 ## Author
 

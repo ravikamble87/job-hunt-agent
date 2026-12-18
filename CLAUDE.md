@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: it proposes, the user decides.** The agent never applies, sends, connects or replies on its own; every outward action is a draft awaiting approval.
 
-Status: Phase 0 (foundation). Only the build, container image, CI, domain enums and the V1 database schema exist. There are no services, controllers or repositories yet, and the Spring AI BOM is imported but no Spring AI dependency is used. The README describes much that is planned; check the code before assuming a feature exists.
+Status: Phase 0 (foundation). The build, container image, CI, domain enums, V1 database schema and the once-a-day run lock (`RunTrigger`, `POST /api/runs/trigger`) exist. Triggering only records a `RUNNING` row; no run steps execute yet. The Spring AI BOM is imported but no Spring AI dependency is used. The README describes much that is planned; check the code before assuming a feature exists.
 
 ## Commands
 
