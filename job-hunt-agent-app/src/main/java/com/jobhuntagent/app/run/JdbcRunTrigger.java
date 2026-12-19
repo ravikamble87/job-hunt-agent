@@ -4,10 +4,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
+import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.domain.RunMode;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
@@ -23,8 +23,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class JdbcRunTrigger implements RunTrigger {
-
-	private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Kolkata");
 
 	private final JdbcClient jdbcClient;
 
@@ -42,7 +40,7 @@ class JdbcRunTrigger implements RunTrigger {
 	public RunTriggerResult trigger(TriggerType type, RunMode mode) {
 		// Read the clock once, so run_date and started_at cannot straddle midnight.
 		Instant now = clock.instant();
-		LocalDate runDate = LocalDate.ofInstant(now, BUSINESS_ZONE);
+		LocalDate runDate = BusinessTime.dateOf(now);
 
 		Optional<Long> inserted = insertRun(runDate, type, mode, now);
 		if (inserted.isPresent()) {

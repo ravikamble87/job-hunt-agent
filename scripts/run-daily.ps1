@@ -148,6 +148,7 @@ try {
     else {
         Write-Log "Nothing started: run $($run.runId) for $($run.runDate) already exists."
     }
+    Write-Log "Status: $baseUrl/api/runs/today  Steps: $baseUrl/api/runs/$($run.runId)/steps"
     exit 0
 }
 catch {

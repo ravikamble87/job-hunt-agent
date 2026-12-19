@@ -8,10 +8,10 @@ Updated after every task, so a new session can continue from here.
 - Task 2, candidate profile: [dev log](dev-log/2026-12-19-phase-1-candidate-profile.md)
 - Task 3, run lifecycle: [dev log](dev-log/2026-12-19-phase-1-run-lifecycle.md)
 - Task 4, one command to start a run: [dev log](dev-log/2026-12-19-phase-1-run-command.md)
+- Task 5, read endpoints: [dev log](dev-log/2026-12-19-phase-1-read-endpoints.md)
 
 ## Next
 
-- Task 5: read endpoints
 - Task 6: security. **Stop first:** the Google OAuth client has to be created.
 - Task 7: docs and close-out, including the outdated status in `CLAUDE.md`
 
