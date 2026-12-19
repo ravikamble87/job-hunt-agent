@@ -1,6 +1,7 @@
 package com.jobhuntagent.app.run;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -17,6 +18,8 @@ import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
 import com.jobhuntagent.domain.TriggerType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -30,10 +33,18 @@ abstract class RunTriggerContractTest {
 
 	private static final Instant DAY_TWO = Instant.parse("2026-12-19T03:15:00Z");
 
+	/** The time limit every trigger under test has to be created with. */
+	protected static final Duration MAX_DURATION = Duration.ofMinutes(30);
+
+	private static final int CALLERS = 10;
+
 	/** Creates a trigger that reads the time from the given clock and shares storage with the others. */
 	protected abstract RunTrigger createTrigger(Clock clock);
 
 	protected abstract long countRuns();
+
+	/** Ends the stored run with this status, as the orchestrator would. */
+	protected abstract void finishRun(long runId, RunStatus status);
 
 	@Test
 	void firstCallStartsTheRun() {
@@ -48,7 +59,7 @@ abstract class RunTriggerContractTest {
 	@Test
 	void sameDayRepeatIsSkippedWithTheSameId() {
 		RunTriggerResult first = triggerAt(DAY_ONE);
-		RunTriggerResult repeat = triggerAt(DAY_ONE.plusSeconds(3600));
+		RunTriggerResult repeat = triggerAt(DAY_ONE.plusSeconds(60));
 
 		assertThat(repeat.started()).isFalse();
 		assertThat(repeat.status()).isEqualTo(RunStatus.SKIPPED_ALREADY_RAN);
@@ -70,32 +81,11 @@ abstract class RunTriggerContractTest {
 
 	@Test
 	void concurrentCallsStartExactlyOneRun() throws Exception {
-		int callers = 10;
-		RunTrigger trigger = createTrigger(fixedAt(DAY_ONE));
-		CountDownLatch ready = new CountDownLatch(callers);
-		CountDownLatch go = new CountDownLatch(1);
-		List<RunTriggerResult> results = new ArrayList<>();
-
-		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-			List<Future<RunTriggerResult>> futures = new ArrayList<>();
-			for (int i = 0; i < callers; i++) {
-				futures.add(executor.submit(() -> {
-					ready.countDown();
-					go.await();
-					return trigger.trigger(TriggerType.LOGON, RunMode.FULL);
-				}));
-			}
-			boolean allReady = ready.await(10, TimeUnit.SECONDS);
-			go.countDown();
-			assertThat(allReady).isTrue();
-			for (Future<RunTriggerResult> future : futures) {
-				results.add(future.get(30, TimeUnit.SECONDS));
-			}
-		}
+		List<RunTriggerResult> results = triggerConcurrently(TriggerType.LOGON);
 
 		assertThat(results).filteredOn(RunTriggerResult::started).hasSize(1);
 		assertThat(results).filteredOn(result -> result.status() == RunStatus.SKIPPED_ALREADY_RAN)
-			.hasSize(callers - 1);
+			.hasSize(CALLERS - 1);
 		assertThat(results).extracting(RunTriggerResult::runId).doesNotContainNull().containsOnly(results.getFirst().runId());
 		assertThat(countRuns()).isEqualTo(1);
 	}
@@ -108,8 +98,113 @@ abstract class RunTriggerContractTest {
 		assertThat(result.runDate()).isEqualTo(LocalDate.of(2026, 12, 18));
 	}
 
+	@ParameterizedTest
+	@EnumSource(names = { "FAILED", "PARTIAL" })
+	void manualTriggerResumesAnUnfinishedRun(RunStatus status) {
+		RunTriggerResult first = triggerAt(DAY_ONE);
+		finishRun(first.runId(), status);
+
+		RunTriggerResult resumed = triggerAt(DAY_ONE.plusSeconds(60));
+
+		assertThat(resumed.started()).isTrue();
+		assertThat(resumed.resumed()).isTrue();
+		assertThat(resumed.runId()).isEqualTo(first.runId());
+		assertThat(countRuns()).isEqualTo(1);
+		// It is running again, so the next call has nothing to resume.
+		assertThat(triggerAt(DAY_ONE.plusSeconds(61)).started()).isFalse();
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = { "LOGON", "SCHEDULE" })
+	void automaticTriggersNeverResume(TriggerType type) {
+		RunTriggerResult first = triggerAt(DAY_ONE);
+		finishRun(first.runId(), RunStatus.FAILED);
+
+		RunTriggerResult result = triggerAt(DAY_ONE.plusSeconds(60), type);
+
+		assertThat(result.started()).isFalse();
+		assertThat(result.status()).isEqualTo(RunStatus.SKIPPED_ALREADY_RAN);
+		assertThat(result.runId()).isEqualTo(first.runId());
+	}
+
+	@Test
+	void succeededRunIsNotResumed() {
+		RunTriggerResult first = triggerAt(DAY_ONE);
+		finishRun(first.runId(), RunStatus.SUCCEEDED);
+
+		assertThat(triggerAt(DAY_ONE.plusSeconds(60)).started()).isFalse();
+	}
+
+	@Test
+	void runStillRunningIsResumedOnlyAfterItsDeadline() {
+		RunTriggerResult first = triggerAt(DAY_ONE);
+
+		assertThat(triggerAt(DAY_ONE.plus(MAX_DURATION).minusSeconds(1)).started()).isFalse();
+		assertThat(triggerAt(DAY_ONE.plus(MAX_DURATION), TriggerType.LOGON).started()).isFalse();
+		RunTriggerResult resumed = triggerAt(DAY_ONE.plus(MAX_DURATION));
+		assertThat(resumed.resumed()).isTrue();
+		assertThat(resumed.runId()).isEqualTo(first.runId());
+		// The resumed run has the full time again.
+		assertThat(triggerAt(DAY_ONE.plus(MAX_DURATION).plusSeconds(60)).started()).isFalse();
+	}
+
+	@Test
+	void failedRunOfAnotherDayIsLeftAlone() {
+		RunTriggerResult first = triggerAt(DAY_ONE);
+		finishRun(first.runId(), RunStatus.FAILED);
+
+		RunTriggerResult nextDay = triggerAt(DAY_TWO);
+
+		assertThat(nextDay.started()).isTrue();
+		assertThat(nextDay.resumed()).isFalse();
+		assertThat(nextDay.runId()).isNotEqualTo(first.runId());
+	}
+
+	@Test
+	void concurrentManualCallsResumeTheRunOnce() throws Exception {
+		RunTriggerResult first = triggerAt(DAY_ONE);
+		finishRun(first.runId(), RunStatus.FAILED);
+
+		List<RunTriggerResult> results = triggerConcurrently(TriggerType.MANUAL);
+
+		assertThat(results).filteredOn(RunTriggerResult::started)
+			.singleElement()
+			.satisfies(result -> assertThat(result.resumed()).isTrue());
+		assertThat(results).extracting(RunTriggerResult::runId).containsOnly(first.runId());
+	}
+
 	private RunTriggerResult triggerAt(Instant instant) {
-		return createTrigger(fixedAt(instant)).trigger(TriggerType.MANUAL, RunMode.FULL);
+		return triggerAt(instant, TriggerType.MANUAL);
+	}
+
+	private RunTriggerResult triggerAt(Instant instant, TriggerType type) {
+		return createTrigger(fixedAt(instant)).trigger(type, RunMode.FULL);
+	}
+
+	/** All callers wait for each other, so that they really compete. */
+	private List<RunTriggerResult> triggerConcurrently(TriggerType type) throws Exception {
+		RunTrigger trigger = createTrigger(fixedAt(DAY_ONE));
+		CountDownLatch ready = new CountDownLatch(CALLERS);
+		CountDownLatch go = new CountDownLatch(1);
+		List<RunTriggerResult> results = new ArrayList<>();
+
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<RunTriggerResult>> futures = new ArrayList<>();
+			for (int i = 0; i < CALLERS; i++) {
+				futures.add(executor.submit(() -> {
+					ready.countDown();
+					go.await();
+					return trigger.trigger(type, RunMode.FULL);
+				}));
+			}
+			boolean allReady = ready.await(10, TimeUnit.SECONDS);
+			go.countDown();
+			assertThat(allReady).isTrue();
+			for (Future<RunTriggerResult> future : futures) {
+				results.add(future.get(30, TimeUnit.SECONDS));
+			}
+		}
+		return results;
 	}
 
 	private static Clock fixedAt(Instant instant) {

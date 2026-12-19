@@ -27,7 +27,7 @@ class RunControllerTest {
 	private final MockMvc mockMvc;
 
 	@MockitoBean
-	private RunTrigger runTrigger;
+	private DailyRunOrchestrator orchestrator;
 
 	@Autowired
 	RunControllerTest(MockMvc mockMvc) {
@@ -36,8 +36,8 @@ class RunControllerTest {
 
 	@Test
 	void startedRunReturns201AndParamsDefaultToManualFull() throws Exception {
-		given(runTrigger.trigger(TriggerType.MANUAL, RunMode.FULL))
-			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING));
+		given(orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL))
+			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING, false));
 
 		mockMvc.perform(post("/api/runs/trigger"))
 			.andExpect(status().isCreated())
@@ -47,9 +47,20 @@ class RunControllerTest {
 	}
 
 	@Test
+	void resumedRunReturns200() throws Exception {
+		given(orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL))
+			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING, true));
+
+		mockMvc.perform(post("/api/runs/trigger"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("RUNNING"))
+			.andExpect(jsonPath("$.resumed").value(true));
+	}
+
+	@Test
 	void skippedRunReturns200AndParamsArePassedOn() throws Exception {
-		given(runTrigger.trigger(TriggerType.LOGON, RunMode.ACTIVE_ONLY))
-			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.SKIPPED_ALREADY_RAN));
+		given(orchestrator.trigger(TriggerType.LOGON, RunMode.ACTIVE_ONLY))
+			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.SKIPPED_ALREADY_RAN, false));
 
 		mockMvc.perform(post("/api/runs/trigger").param("type", "LOGON").param("mode", "ACTIVE_ONLY"))
 			.andExpect(status().isOk())
@@ -61,7 +72,7 @@ class RunControllerTest {
 	void unknownTriggerTypeReturns400() throws Exception {
 		mockMvc.perform(post("/api/runs/trigger").param("type", "NOPE")).andExpect(status().isBadRequest());
 
-		verifyNoInteractions(runTrigger);
+		verifyNoInteractions(orchestrator);
 	}
 
 }

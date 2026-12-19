@@ -15,18 +15,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/runs")
 class RunController {
 
-	private final RunTrigger runTrigger;
+	private final DailyRunOrchestrator orchestrator;
 
-	RunController(RunTrigger runTrigger) {
-		this.runTrigger = runTrigger;
+	RunController(DailyRunOrchestrator orchestrator) {
+		this.orchestrator = orchestrator;
 	}
 
-	/** 201 when this call started the run, 200 when today's run already exists. */
+	/** 201 when this call created the run, 200 when it resumed today's run or left it alone. */
 	@PostMapping("/trigger")
 	ResponseEntity<RunTriggerResult> trigger(@RequestParam(defaultValue = "MANUAL") TriggerType type,
 			@RequestParam(defaultValue = "FULL") RunMode mode) {
-		RunTriggerResult result = runTrigger.trigger(type, mode);
-		return ResponseEntity.status(result.started() ? HttpStatus.CREATED : HttpStatus.OK).body(result);
+		RunTriggerResult result = orchestrator.trigger(type, mode);
+		boolean created = result.started() && !result.resumed();
+		return ResponseEntity.status(created ? HttpStatus.CREATED : HttpStatus.OK).body(result);
 	}
 
 }

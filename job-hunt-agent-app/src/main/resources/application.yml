@@ -26,3 +26,5 @@ app:
     xlsx-path: ${TRACKER_XLSX_PATH:}
   profile:
     config-dir: ${PROFILE_CONFIG_DIR:}
+  run:
+    max-duration: 30m

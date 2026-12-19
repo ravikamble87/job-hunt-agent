@@ -3,6 +3,7 @@ package com.jobhuntagent.app.run;
 import java.time.Clock;
 
 import com.jobhuntagent.app.TestcontainersConfiguration;
+import com.jobhuntagent.domain.RunStatus;
 import org.junit.jupiter.api.BeforeEach;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +30,15 @@ class JdbcRunTriggerContractTest extends RunTriggerContractTest {
 
 	@Override
 	protected RunTrigger createTrigger(Clock clock) {
-		return new JdbcRunTrigger(jdbcClient, clock);
+		return new JdbcRunTrigger(jdbcClient, clock, new RunProperties(MAX_DURATION));
+	}
+
+	@Override
+	protected void finishRun(long runId, RunStatus status) {
+		jdbcClient.sql("UPDATE daily_run SET status = :status, finished_at = started_at WHERE id = :id")
+			.param("status", status.name())
+			.param("id", runId)
+			.update();
 	}
 
 	@Override

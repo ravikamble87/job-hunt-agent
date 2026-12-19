@@ -6,10 +6,10 @@ Updated after every task, so a new session can continue from here.
 
 - Task 1, tracker import: [dev log](dev-log/2026-12-19-phase-1-tracker-import.md)
 - Task 2, candidate profile: [dev log](dev-log/2026-12-19-phase-1-candidate-profile.md)
+- Task 3, run lifecycle: [dev log](dev-log/2026-12-19-phase-1-run-lifecycle.md)
 
 ## Next
 
-- Task 3: run lifecycle
 - Task 4: one command to start a run
 - Task 5: read endpoints
 - Task 6: security. **Stop first:** the Google OAuth client has to be created.
@@ -23,7 +23,6 @@ Updated after every task, so a new session can continue from here.
 - **`PARTIAL`** means the run finished, but a step reported a gap such as an unreachable source.
 - **After a crash**, a run still marked `RUNNING` can be resumed once its 30 minutes are up.
 - **Steps:** 1 Connections, 2 Status check, 3 Active processes, 4 Accelerators 1 and 9, 5 Deep research, 6 Contacts, 7 Dedupe, 8 Next steps. `ACTIVE_ONLY` runs 1-3 and 7-8.
-- **Planned migration:** `V3__run_deadline_and_step_error.sql` adds `daily_run.deadline_at`, `run_step.error_message` and `run_step.attempt`.
 - **The app gets a Compose service** with the tracker and config folders mounted read-only.
 - **The trigger token works only on the trigger endpoint**, not for reading the run status.
 - **The repository is public:** no real company names, tracker text or profile facts in code, tests or docs.
