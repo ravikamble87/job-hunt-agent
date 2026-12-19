@@ -33,6 +33,8 @@ To run the app, either:
 - Run `TestJobHuntAgentAppApplication` (test sources), which starts its own throwaway Postgres through Testcontainers.
 - Run `JobHuntAgentAppApplication` against the Compose Postgres. `DB_PASSWORD` is required; `DB_PORT`, `DB_NAME` and `DB_USER` have defaults. The app does not read `deploy/.env`, so these must match its `POSTGRES_*` values; in particular, set `DB_PORT` if `POSTGRES_HOST_PORT` is not 5432 (5432 is blocked on the Windows dev host).
 
+`JobHuntAgentAppApplication` also needs `PROFILE_CONFIG_DIR`, the folder with the two profile YAML files (`config-samples` works). The test application and all tests use `config-samples` through a path relative to the module, so its working directory must be `job-hunt-agent-app`.
+
 Pass `-Duser.timezone=UTC` as a JVM option for both (see below).
 
 ## Architecture

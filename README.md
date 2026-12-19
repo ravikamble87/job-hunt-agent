@@ -81,6 +81,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [CI actions upgrade](docs/dev-log/2026-12-18-phase-0-ci-actions-upgrade.md): GitHub Actions moved to their Node 24 majors
 - [Company schema](docs/dev-log/2026-12-18-phase-0-company-schema.md): target companies and S.M.A.R.T hiring signals, with `CHECK` lists tested against the Java enums
 - [Tracker import](docs/dev-log/2026-12-19-phase-1-tracker-import.md): read-only Excel import with a dry run, idempotent upserts and a report of everything it could not read
+- [Candidate profile](docs/dev-log/2026-12-19-phase-1-candidate-profile.md): profile and keyword bank from a private folder, strictly validated at startup
 
 ## Architecture decisions
 

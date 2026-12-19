@@ -5,10 +5,10 @@ Updated after every task, so a new session can continue from here.
 ## Done
 
 - Task 1, tracker import: [dev log](dev-log/2026-12-19-phase-1-tracker-import.md)
+- Task 2, candidate profile: [dev log](dev-log/2026-12-19-phase-1-candidate-profile.md)
 
 ## Next
 
-- Task 2: candidate profile and keyword bank. **Ask before reading the private config folder.**
 - Task 3: run lifecycle
 - Task 4: one command to start a run
 - Task 5: read endpoints
@@ -31,3 +31,4 @@ Updated after every task, so a new session can continue from here.
 ## Open issues
 
 - Some companies are named differently in the two tracker sheets and are imported twice. The import report lists them; fix the names in Excel before the first real import.
+- The private config folder is still empty. The real `profile-facts.yaml` and `keyword-bank.yaml` have to be written (format: `config-samples/README.md`); until then, set `PROFILE_CONFIG_DIR` to `config-samples`.

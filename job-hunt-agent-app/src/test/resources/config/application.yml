@@ -1,0 +1,5 @@
+# Added on top of the main application.yml. The path is literal, so tests never read a
+# real profile even when PROFILE_CONFIG_DIR is set. Relative to the module folder.
+app:
+  profile:
+    config-dir: ../config-samples

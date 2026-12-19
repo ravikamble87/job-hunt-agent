@@ -1,0 +1,10 @@
+# SAMPLE: everything here is invented. Keep your real file outside this repository.
+skills:
+  - name: Java
+    synonyms: [Core Java, Java 21]
+  - name: Kafka
+    synonyms: [Apache Kafka]
+  - name: PostgreSQL
+    synonyms: [Postgres]
+  - name: Spring Boot
+    synonyms: []
