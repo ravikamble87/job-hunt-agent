@@ -16,16 +16,19 @@ import tools.jackson.databind.node.ObjectNode;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@WithMockUser
 @WebMvcTest(RunController.class)
 class RunControllerTest {
 
@@ -51,7 +54,7 @@ class RunControllerTest {
 		given(orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL))
 			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING, false));
 
-		mockMvc.perform(post("/api/runs/trigger"))
+		mockMvc.perform(post("/api/runs/trigger").with(csrf()))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.runId").value(7))
 			.andExpect(jsonPath("$.runDate").value("2026-12-18"))
@@ -63,7 +66,7 @@ class RunControllerTest {
 		given(orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL))
 			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING, true));
 
-		mockMvc.perform(post("/api/runs/trigger"))
+		mockMvc.perform(post("/api/runs/trigger").with(csrf()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("RUNNING"))
 			.andExpect(jsonPath("$.resumed").value(true));
@@ -74,7 +77,7 @@ class RunControllerTest {
 		given(orchestrator.trigger(TriggerType.LOGON, RunMode.ACTIVE_ONLY))
 			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.SKIPPED_ALREADY_RAN, false));
 
-		mockMvc.perform(post("/api/runs/trigger").param("type", "LOGON").param("mode", "ACTIVE_ONLY"))
+		mockMvc.perform(post("/api/runs/trigger").with(csrf()).param("type", "LOGON").param("mode", "ACTIVE_ONLY"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.runId").value(7))
 			.andExpect(jsonPath("$.status").value("SKIPPED_ALREADY_RAN"));
@@ -118,7 +121,7 @@ class RunControllerTest {
 
 	@Test
 	void unknownTriggerTypeReturns400() throws Exception {
-		mockMvc.perform(post("/api/runs/trigger").param("type", "NOPE")).andExpect(status().isBadRequest());
+		mockMvc.perform(post("/api/runs/trigger").with(csrf()).param("type", "NOPE")).andExpect(status().isBadRequest());
 
 		verifyNoInteractions(orchestrator);
 	}

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Job Hunt Agent</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+    button { margin: 0 .5rem .5rem 0; padding: .5rem .8rem; }
+    pre { border: 1px solid; padding: 1rem; overflow: auto; max-height: 60vh; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <!-- A plain start page until the Phase 2 dashboard replaces it. -->
+  <h1>Job Hunt Agent</h1>
+  <p>
+    <button data-method="GET" data-path="/api/runs/today">Today's run</button>
+    <button data-method="POST" data-path="/api/runs/trigger">Start or resume today's run</button>
+  </p>
+  <p>
+    <button data-method="POST" data-path="/api/import/tracker?dryRun=true">Check the tracker import</button>
+    <button data-method="POST" data-path="/api/import/tracker?dryRun=false">Import the tracker</button>
+    <button data-method="GET" data-path="/api/companies?bucket=TARGET_IMMEDIATELY&size=100">Companies to target now</button>
+    <button data-method="GET" data-path="/api/profile">Profile</button>
+  </p>
+  <pre id="result" aria-live="polite">Choose an action.</pre>
+  <script>
+    const result = document.getElementById('result');
+
+    function csrfToken() {
+      const cookie = document.cookie.split('; ').find(entry => entry.startsWith('XSRF-TOKEN='));
+      return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
+    }
+
+    async function call(method, path) {
+      result.textContent = 'Working...';
+      try {
+        const headers = method === 'POST' ? { 'X-XSRF-TOKEN': csrfToken() } : {};
+        const response = await fetch(path, { method, headers });
+        if (response.status === 401) {
+          location.reload(); // The session is over; the start page leads to the login.
+          return;
+        }
+        const text = await response.text();
+        let body = text;
+        try { body = JSON.stringify(JSON.parse(text), null, 2); } catch { /* not JSON */ }
+        // textContent, never innerHTML: the data comes from outside and must not run as HTML.
+        result.textContent = response.status + '\n' + body;
+      } catch (error) {
+        result.textContent = 'The app did not answer: ' + error.message;
+      }
+    }
+
+    document.querySelectorAll('button').forEach(button =>
+      button.addEventListener('click', () => call(button.dataset.method, button.dataset.path)));
+  </script>
+</body>
+</html>

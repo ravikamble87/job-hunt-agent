@@ -10,16 +10,19 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@WithMockUser
 @WebMvcTest(TrackerImportController.class)
 class TrackerImportControllerTest {
 
@@ -38,7 +41,7 @@ class TrackerImportControllerTest {
 		given(importService.importTracker(false)).willReturn(new ImportReport(false, 3, 1, 1, 0, 4,
 				List.of(new SkippedRow("Company Heat Signals", 7, "no company name")), List.of(), List.of()));
 
-		mockMvc.perform(post("/api/import/tracker").param("dryRun", "false"))
+		mockMvc.perform(post("/api/import/tracker").with(csrf()).param("dryRun", "false"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.dryRun").value(false))
 			.andExpect(jsonPath("$.rowsRead").value(3))
@@ -48,7 +51,7 @@ class TrackerImportControllerTest {
 
 	@Test
 	void isADryRunUnlessAskedOtherwise() throws Exception {
-		mockMvc.perform(post("/api/import/tracker")).andExpect(status().isOk());
+		mockMvc.perform(post("/api/import/tracker").with(csrf())).andExpect(status().isOk());
 
 		verify(importService).importTracker(true);
 	}
@@ -58,7 +61,7 @@ class TrackerImportControllerTest {
 	void fileProblemsBecomeClearErrors(Reason reason, int expectedStatus) throws Exception {
 		given(importService.importTracker(anyBoolean())).willThrow(new TrackerFileException(reason, "What went wrong"));
 
-		mockMvc.perform(post("/api/import/tracker"))
+		mockMvc.perform(post("/api/import/tracker").with(csrf()))
 			.andExpect(status().is(expectedStatus))
 			.andExpect(jsonPath("$.detail").value("What went wrong"));
 	}

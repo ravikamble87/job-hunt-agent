@@ -85,6 +85,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Run lifecycle](docs/dev-log/2026-12-19-phase-1-run-lifecycle.md): steps on virtual threads, a 30-minute limit, and a resume that repeats only unfinished steps
 - [Run command](docs/dev-log/2026-12-19-phase-1-run-command.md): one PowerShell command that starts the app in Compose and triggers the run
 - [Read endpoints](docs/dev-log/2026-12-19-phase-1-read-endpoints.md): companies with filters and paging, today's run and its steps
+- [Security](docs/dev-log/2026-12-19-phase-1-security.md): Google login for one account, and a token that can only trigger runs
 
 ## Architecture decisions
 

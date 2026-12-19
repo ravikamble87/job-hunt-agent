@@ -34,6 +34,11 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       TRACKER_XLSX_PATH: /data/tracker/${TRACKER_FILE:-tracker.xlsx}
       PROFILE_CONFIG_DIR: /data/profile
+      # Empty values stop the app at startup with a clear message.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      ALLOWED_EMAIL: ${ALLOWED_EMAIL:-}
+      RUN_TRIGGER_TOKEN: ${RUN_TRIGGER_TOKEN:-}
     ports:
       - "127.0.0.1:${APP_HOST_PORT:-8080}:8080"
     volumes:

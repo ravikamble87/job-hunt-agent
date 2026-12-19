@@ -103,7 +103,8 @@ try {
         throw "$EnvFile not found. Copy deploy\.env.example to deploy\.env and fill it in."
     }
     $settings = Read-EnvFile $EnvFile
-    foreach ($name in 'POSTGRES_PASSWORD', 'TRACKER_DIR', 'TRACKER_FILE', 'PROFILE_CONFIG_DIR') {
+    foreach ($name in 'POSTGRES_PASSWORD', 'TRACKER_DIR', 'TRACKER_FILE', 'PROFILE_CONFIG_DIR',
+            'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ALLOWED_EMAIL', 'RUN_TRIGGER_TOKEN') {
         if (-not $settings[$name]) {
             throw "$name is not set in $EnvFile (see deploy\.env.example)."
         }
@@ -131,10 +132,7 @@ try {
     $baseUrl = "http://127.0.0.1:$port"
     Wait-ForHealth $baseUrl
 
-    $headers = @{}
-    if ($settings['RUN_TRIGGER_TOKEN']) {
-        $headers['X-Run-Trigger-Token'] = $settings['RUN_TRIGGER_TOKEN']
-    }
+    $headers = @{ 'X-Run-Trigger-Token' = $settings['RUN_TRIGGER_TOKEN'] }
     $apiMode = if ($Mode -eq 'Full') { 'FULL' } else { 'ACTIVE_ONLY' }
     $run = Invoke-RestMethod -Method Post -Headers $headers -TimeoutSec 30 `
         -Uri "$baseUrl/api/runs/trigger?type=$TriggerType&mode=$apiMode"
@@ -148,7 +146,8 @@ try {
     else {
         Write-Log "Nothing started: run $($run.runId) for $($run.runDate) already exists."
     }
-    Write-Log "Status: $baseUrl/api/runs/today  Steps: $baseUrl/api/runs/$($run.runId)/steps"
+    # Not 127.0.0.1: Google only accepts the host name in the registered redirect URI.
+    Write-Log "See the result at http://localhost:$port/"
     exit 0
 }
 catch {
