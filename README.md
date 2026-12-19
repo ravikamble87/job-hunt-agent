@@ -6,11 +6,11 @@ An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring 
 
 **It proposes; you decide.** The agent never applies, sends, connects or replies on its own. Every outward action is a draft you approve.
 
-> Status: **Phase 0 — foundation.** Multi-module build, container image and CI are in place. The agent features below are being built step by step; see the [build journal](docs/dev-log/).
+> Status: **Phase 1 done.** The app imports target companies, loads the candidate profile, and runs, limits and resumes the daily run behind a Google login. The eight steps of the run are still placeholders: the AI features below start with Phase 2. See the [build journal](docs/dev-log/).
 
 ## What it will do
 
-- **Daily run** at logon or 08:45 IST, once a day (run lock), in FULL or ACTIVE-ONLY mode.
+- **Daily run** once a day (run lock), in FULL or ACTIVE-ONLY mode. Started with one command; automatic starts come later.
 - **Status tracking** from Gmail and Calendar: interviews, assessments, rejections, follow-ups due.
 - **Signal discovery** from company careers pages before roles reach job portals.
 - **Deep research** on new companies and likely hiring managers, with RAG over the candidate's own resume and past research.
@@ -25,10 +25,11 @@ An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring 
 | Language and framework | Java 21, Spring Boot 4.1, Spring AI 2 |
 | Data | PostgreSQL 17 with pgvector, Flyway migrations, Spring Data JDBC |
 | AI models | Claude (Anthropic / Amazon Bedrock) in production; Ollama (`qwen2.5:7b`, `nomic-embed-text`) locally |
+| Security | Spring Security: Google login (OpenID Connect) for one account, token for the run trigger |
 | Testing | JUnit 5, Testcontainers |
 | Containers | Multi-stage Dockerfile, layered Spring Boot jar, non-root JRE runtime |
 | CI | GitHub Actions: Maven verify, then Docker image build |
-| Planned | Redis, Kafka, Resilience4j, Spring Security (OAuth2/JWT), OpenTelemetry + Grafana, AWS (EKS, RDS, S3, Bedrock), Helm, Argo CD, Terraform |
+| Planned | Redis, Kafka, Resilience4j, OpenTelemetry + Grafana, AWS (EKS, RDS, S3, Bedrock), Helm, Argo CD, Terraform |
 
 ## Project structure
 
@@ -37,6 +38,9 @@ job-hunt-agent/
 ├─ pom.xml                     parent POM: Spring Boot parent, Spring AI BOM, Java 21
 ├─ job-hunt-agent-domain/      domain enums and records
 ├─ job-hunt-agent-app/         Spring Boot application and Dockerfile
+├─ config-samples/             sample profile files and their format
+├─ deploy/                     Docker Compose stack and its settings
+├─ scripts/                    the command that starts the daily run
 ├─ docs/adr/                   architecture decision records: what was chosen and why
 ├─ docs/dev-log/               build journal: what was built, what broke, how it was fixed
 └─ .github/workflows/          CI pipeline
@@ -57,7 +61,30 @@ cd job-hunt-agent
 docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 ```
 
-The application needs PostgreSQL to start; a Docker Compose stack for local runs is the next step on the roadmap.
+### Start the app and the daily run
+
+1. Copy `deploy/.env.example` to `deploy/.env` (gitignored) and fill it in:
+
+   | Setting | Meaning |
+   | --- | --- |
+   | `POSTGRES_PASSWORD` | any password for the local database |
+   | `POSTGRES_HOST_PORT`, `APP_HOST_PORT` | ports on this machine |
+   | `TRACKER_DIR`, `TRACKER_FILE` | folder and name of the Excel tracker; mounted read-only |
+   | `PROFILE_CONFIG_DIR` | private folder with `profile-facts.yaml` and `keyword-bank.yaml` ([format](config-samples/README.md)); mounted read-only |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client of type "Web application" with the redirect URI `http://localhost:8080/login/oauth2/code/google` |
+   | `ALLOWED_EMAIL` | the only Google account that may sign in |
+   | `RUN_TRIGGER_TOKEN` | at least 32 random characters; works only for starting runs |
+
+2. With Docker Desktop running, start today's run:
+
+   ```powershell
+   .\scripts\run-daily.ps1                    # all steps
+   .\scripts\run-daily.ps1 -Mode ActiveOnly   # active processes only
+   ```
+
+   Run it again to resume a failed run.
+
+3. Open <http://localhost:8080>, sign in, and import the tracker from the start page. "Check the tracker import" shows what would change without storing anything.
 
 ## Roadmap
 
@@ -65,10 +92,10 @@ The application needs PostgreSQL to start; a Docker Compose stack for local runs
 | --- | --- | --- |
 | 0 | Multi-module build, container image, CI | Done |
 | 0 | Docker Compose stack, database schema, daily run lock | Done |
-| 1 | OAuth2 login, candidate profile and keyword bank | Planned |
+| 1 | Tracker import, candidate profile and keyword bank, run lifecycle with resume, run command, read endpoints, Google login | Done |
 | 2–3 | Daily brief: status check, next-step drafts, structured output, fact validators, cost gateway, dashboard | Planned (Core MVP) |
 | 3 | RAG on pgvector, careers-page watcher, injection defences, token and latency metrics | Planned (Core MVP) |
-| Later | Kafka with outbox, portal profile refresh, LinkedIn research, AWS EKS with Helm and Argo CD, Terraform | Planned |
+| Later | Automatic daily start on Windows, Kafka with outbox, portal profile refresh, LinkedIn research, AWS EKS with Helm and Argo CD, Terraform | Planned |
 
 ## Build journal
 
@@ -86,10 +113,16 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Run command](docs/dev-log/2026-12-19-phase-1-run-command.md): one PowerShell command that starts the app in Compose and triggers the run
 - [Read endpoints](docs/dev-log/2026-12-19-phase-1-read-endpoints.md): companies with filters and paging, today's run and its steps
 - [Security](docs/dev-log/2026-12-19-phase-1-security.md): Google login for one account, and a token that can only trigger runs
+- [Phase 1 summary](docs/dev-log/2026-12-19-phase-1-summary.md): what was built, the checklist, and where Phase 2 starts
 
 ## Architecture decisions
 
 - [ADR 0001](docs/adr/0001-jdbc-over-jpa.md): JDBC instead of JPA for persistence
+- [ADR 0002](docs/adr/0002-spring-ai-over-langchain4j.md): Spring AI instead of LangChain4j
+- [ADR 0003](docs/adr/0003-pgvector-in-postgres.md): embeddings in PostgreSQL with pgvector
+- [ADR 0004](docs/adr/0004-propose-only.md): the agent proposes, the user decides
+- [ADR 0005](docs/adr/0005-hybrid-browser-automation.md): APIs first, read-only browser automation for LinkedIn
+- [ADR 0006](docs/adr/0006-utc-jvm-business-dates-in-india.md): JVM in UTC, business dates in India
 
 ## Author
 

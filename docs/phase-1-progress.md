@@ -1,6 +1,6 @@
 # Phase 1 progress
 
-Updated after every task, so a new session can continue from here.
+All tasks are done. The open issues below need the user.
 
 ## Done
 
@@ -10,10 +10,11 @@ Updated after every task, so a new session can continue from here.
 - Task 4, one command to start a run: [dev log](dev-log/2026-12-19-phase-1-run-command.md)
 - Task 5, read endpoints: [dev log](dev-log/2026-12-19-phase-1-read-endpoints.md)
 - Task 6, security: [dev log](dev-log/2026-12-19-phase-1-security.md)
+- Task 7, docs and close-out: [summary and checklist](dev-log/2026-12-19-phase-1-summary.md)
 
 ## Next
 
-- Task 7: docs and close-out, including the outdated status in `CLAUDE.md`
+Phase 2 (GenAI). Where to start is in the [summary](dev-log/2026-12-19-phase-1-summary.md).
 
 ## Agreed decisions
 

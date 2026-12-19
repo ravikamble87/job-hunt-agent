@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: it proposes, the user decides.** The agent never applies, sends, connects or replies on its own; every outward action is a draft awaiting approval.
 
-Status: Phase 0 (foundation). The build, container image, CI, domain enums, database schema (V1 core, V2 companies) and the once-a-day run lock (`RunTrigger`, `POST /api/runs/trigger`) exist. Triggering only records a `RUNNING` row; no run steps execute yet. The Spring AI BOM is imported but no Spring AI dependency is used. The README describes much that is planned; check the code before assuming a feature exists.
+Status: Phase 1 is done, Phase 2 (GenAI) has not started. Working: tracker import, candidate profile, run lifecycle with resume, read endpoints, Google login. The eight run steps are placeholders, and no Spring AI dependency is used yet (only its BOM is imported). The README also describes planned features; check the code before assuming one exists. Progress and agreed decisions: `docs/phase-1-progress.md`.
 
 ## Commands
 
@@ -22,18 +22,21 @@ Run everything from the repository root; the modules depend on the parent POM an
 # Container image (the build context is the root, not the app module)
 docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 
-# Local stack: Postgres/pgvector, Redis, Grafana LGTM (copy deploy/.env.example to deploy/.env first)
+# Local infrastructure: Postgres/pgvector, Redis, Grafana LGTM (copy deploy/.env.example to deploy/.env first)
 docker compose -f deploy/docker-compose.yaml up -d
+
+# Build and start the app in Compose and trigger today's run (PowerShell)
+.\scripts\run-daily.ps1
 ```
 
 Keep the quotes around `-D` arguments containing dots: Windows PowerShell splits them otherwise. No linter is configured.
 
-To run the app, either:
+To run the app outside Compose, either:
 
 - Run `TestJobHuntAgentAppApplication` (test sources), which starts its own throwaway Postgres through Testcontainers.
 - Run `JobHuntAgentAppApplication` against the Compose Postgres. `DB_PASSWORD` is required; `DB_PORT`, `DB_NAME` and `DB_USER` have defaults. The app does not read `deploy/.env`, so these must match its `POSTGRES_*` values; in particular, set `DB_PORT` if `POSTGRES_HOST_PORT` is not 5432 (5432 is blocked on the Windows dev host).
 
-`JobHuntAgentAppApplication` also needs `PROFILE_CONFIG_DIR`, the folder with the two profile YAML files (`config-samples` works). The test application and all tests use `config-samples` through a path relative to the module, so its working directory must be `job-hunt-agent-app`.
+`JobHuntAgentAppApplication` also needs `PROFILE_CONFIG_DIR` (`config-samples` works), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAIL` and `RUN_TRIGGER_TOKEN`; `TRACKER_XLSX_PATH` is needed only for the import. The test application and all tests take these from `src/test/resources/config/application.yml` (dummy values, sample profile), so Google login does not work there, and the working directory must be `job-hunt-agent-app`.
 
 Pass `-Duser.timezone=UTC` as a JVM option for both (see below).
 
@@ -49,7 +52,15 @@ The V1 schema encodes most of the intended design:
 - `action_item`: proposed actions with their drafts. They outlive the run that created them (`ON DELETE SET NULL`), whereas run steps cascade.
 - `llm_cost_ledger` and `budget`: every LLM call is meant to go through a single gateway that writes a ledger row and enforces the budget (alert at `alert_pct`, refuse calls at 100% when `hard_stop`). Costs are in INR.
 
-The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). No code reads or writes them yet.
+The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step.
+
+Packages in the app module:
+
+- `run`: `RunTrigger` claims or resumes the day; `DailyRunOrchestrator` executes the `Step` beans in `DailyStep` order on virtual threads. The first failure or the 30-minute deadline ends the run. Every write checks that the attempt still owns the run. A real step replaces its bean in `PlaceholderStepsConfig`.
+- `tracker`: Excel import. A dry run does the real writes and rolls them back. Unclear cells are reported, never guessed.
+- `profile`: the two YAML files, read and validated at startup; invalid files stop the app.
+- `company`: read side of the companies.
+- `security`: Google login for one account, and a stateless chain for the trigger token. Keep MockMvc's `csrf()` out of `SecurityHttpTest` (see its Javadoc).
 
 ## Conventions
 
