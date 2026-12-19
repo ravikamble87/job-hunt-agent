@@ -15,7 +15,7 @@
 | # | Symptom | Root cause | Fix |
 | --- | --- | --- | --- |
 | 1 | Two parameterized tests failed with `CsvParsingException` before running any case | `@CsvSource` uses `'` as its quote character, and the YAML snippets in the table contain `'` | Set another `quoteCharacter` |
-| 2 | The private config folder exists, but is empty | The files had not been written yet | Defined the format from the task description; the real files still have to be written |
+| 2 | The private config folder exists, but is empty | The files had not been written yet | Defined the format from the task description; the real files were written afterwards |
 
 ## Decisions
 

@@ -1,6 +1,6 @@
 # Phase 1 progress
 
-All tasks are done. The open issues below need the user.
+Phase 1 is complete. The open issues below do not block Phase 2.
 
 ## Done
 
@@ -30,6 +30,5 @@ Phase 2 (GenAI). Where to start is in the [summary](dev-log/2026-12-19-phase-1-s
 
 ## Open issues
 
-- Some companies are named differently in the two tracker sheets and are imported twice. The import report lists them; fix the names in Excel before the first real import.
-- The private config folder is still empty. The real `profile-facts.yaml` and `keyword-bank.yaml` have to be written (format: `config-samples/README.md`); until then, set `PROFILE_CONFIG_DIR` to `config-samples`.
-- The complete Google sign-in has to be tried once by the owner of the account. Automated checks go only as far as Google's sign-in page.
+- **Duplicate companies:** 16 companies are named differently in the two tracker sheets, so each is stored twice. Aligning the names in Excel and importing again is not enough, because an import never deletes: the rows with the old names have to be removed as well.
+- **Profile:** four employers from 2010 to 2018 are missing, because the resume gives no separate titles or dates for them.

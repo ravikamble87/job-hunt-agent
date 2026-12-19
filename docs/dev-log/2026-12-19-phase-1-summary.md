@@ -19,10 +19,12 @@
 - [x] **A `FAILED` day can be resumed with a `MANUAL` trigger**, proven by the contract tests.
 - [x] **Unauthenticated calls return 401 and health stays public.**
 - [x] **CI is green; README and dev logs are up to date.**
-- [ ] **`GET /api/companies?bucket=TARGET_IMMEDIATELY` returns the real companies after the import.** Checked with the real tracker and a throwaway database; the import into the real database is still to be done.
-- [ ] **The profile and keyword bank load from the private folder.** The loader works and only samples are in this repository, but the private files still have to be written.
+- [x] **`GET /api/companies?bucket=TARGET_IMMEDIATELY` returns the real companies after the import.** The real tracker is imported into the local database.
+- [x] **The profile and keyword bank load from the private folder.** Only samples are in this repository.
 
-Also open: one complete Google sign-in by the account owner. Automated checks end at Google's sign-in page.
+The complete Google sign-in was confirmed by the account owner; automated checks end at Google's sign-in page.
+
+Open issues that do not block Phase 2 are in [the progress file](../phase-1-progress.md).
 
 ## Where Phase 2 starts
 
