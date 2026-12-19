@@ -16,3 +16,11 @@ management:
     web:
       exposure:
         include: health,info
+
+# Reachable from this machine only; the container image overrides it with SERVER_ADDRESS.
+server:
+  address: 127.0.0.1
+
+app:
+  tracker:
+    xlsx-path: ${TRACKER_XLSX_PATH:}

@@ -1,0 +1,33 @@
+# Phase 1 progress
+
+Updated after every task, so a new session can continue from here.
+
+## Done
+
+- Task 1, tracker import: [dev log](dev-log/2026-12-19-phase-1-tracker-import.md)
+
+## Next
+
+- Task 2: candidate profile and keyword bank. **Ask before reading the private config folder.**
+- Task 3: run lifecycle
+- Task 4: one command to start a run
+- Task 5: read endpoints
+- Task 6: security. **Stop first:** the Google OAuth client has to be created.
+- Task 7: docs and close-out, including the outdated status in `CLAUDE.md`
+
+## Agreed decisions
+
+- **Manual runs only for now**, started with one command (`scripts/run-daily.ps1`). `LOGON` and `SCHEDULE` stay in the API and tests; registering Windows tasks comes later.
+- **A failed step stops the run**, which becomes `FAILED` with the step and reason stored.
+- **A run may take 30 minutes**; after that it is stopped and marked `FAILED`. A resume gets a fresh 30 minutes.
+- **`PARTIAL`** means the run finished, but a step reported a gap such as an unreachable source.
+- **After a crash**, a run still marked `RUNNING` can be resumed once its 30 minutes are up.
+- **Steps:** 1 Connections, 2 Status check, 3 Active processes, 4 Accelerators 1 and 9, 5 Deep research, 6 Contacts, 7 Dedupe, 8 Next steps. `ACTIVE_ONLY` runs 1-3 and 7-8.
+- **Planned migration:** `V3__run_deadline_and_step_error.sql` adds `daily_run.deadline_at`, `run_step.error_message` and `run_step.attempt`.
+- **The app gets a Compose service** with the tracker and config folders mounted read-only.
+- **The trigger token works only on the trigger endpoint**, not for reading the run status.
+- **The repository is public:** no real company names, tracker text or profile facts in code, tests or docs.
+
+## Open issues
+
+- Some companies are named differently in the two tracker sheets and are imported twice. The import report lists them; fix the names in Excel before the first real import.
