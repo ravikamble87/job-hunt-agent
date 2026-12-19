@@ -1,7 +1,7 @@
 # Dev log: Phase 1 — summary
 
 **Date:** 2026-12-19
-**Outcome:** the base for Phase 2 is in place: companies and profile as data, a run that executes, fails and resumes cleanly, one command to start it, read endpoints and a login. 169 tests.
+**Outcome:** the base for Phase 2 is in place: companies and profile as data, a run that executes, fails and resumes cleanly, one command to start it, read endpoints and a login. 199 tests.
 
 ## What was built
 

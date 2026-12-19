@@ -6,10 +6,14 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -38,6 +42,8 @@ class DailyRunOrchestrator {
 
 	private static final Logger log = LoggerFactory.getLogger(DailyRunOrchestrator.class);
 
+	private static final String STOPPED = "the application was stopped";
+
 	private final RunTrigger runTrigger;
 
 	private final RunRepository repository;
@@ -51,7 +57,13 @@ class DailyRunOrchestrator {
 	/** Sorted by the order of the enum, which is the order of execution. */
 	private final Map<DailyStep, Step> steps = new EnumMap<>(DailyStep.class);
 
-	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+	/** Threads that run the loop and write to the database; these are never interrupted. */
+	private final ExecutorService runExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
+	/** Threads that do the work of a step; a timeout or shutdown interrupts these. */
+	private final ExecutorService stepExecutor = Executors.newVirtualThreadPerTaskExecutor();
+
+	private final Set<Future<?>> activeSteps = ConcurrentHashMap.newKeySet();
 
 	private volatile boolean stopping;
 
@@ -73,7 +85,7 @@ class DailyRunOrchestrator {
 	RunTriggerResult trigger(TriggerType type, RunMode mode) {
 		RunTriggerResult result = runTrigger.trigger(type, mode);
 		if (result.started()) {
-			executor.execute(() -> execute(result.runId()));
+			runExecutor.execute(() -> execute(result.runId()));
 		}
 		return result;
 	}
@@ -86,13 +98,19 @@ class DailyRunOrchestrator {
 		}
 	}
 
-	/** Interrupts a running step and leaves it a moment to record why the run ended. */
+	/**
+	 * Interrupts the running step, then waits until the reason is recorded. The run thread must
+	 * not be interrupted: on a virtual thread that closes the database socket it is writing to.
+	 */
 	@PreDestroy
 	void stop() throws InterruptedException {
 		stopping = true;
-		executor.shutdownNow();
-		if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
-			log.warn("A step did not stop in time");
+		stepExecutor.shutdownNow();
+		// Also ends the wait for a step that ignores the interrupt.
+		activeSteps.forEach(step -> step.cancel(true));
+		runExecutor.shutdown();
+		if (!runExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+			log.warn("The run did not end in time; it is closed at a later start, after its deadline");
 		}
 	}
 
@@ -164,27 +182,32 @@ class DailyRunOrchestrator {
 		if (!remaining.isPositive()) {
 			throw new TimeoutException(timeLimitMessage());
 		}
-		Future<StepResult> future = executor.submit(() -> step.execute(context));
+		Future<StepResult> future = null;
 		try {
+			future = stepExecutor.submit(() -> step.execute(context));
+			activeSteps.add(future);
 			return future.get(remaining.toMillis(), TimeUnit.MILLISECONDS);
 		}
 		catch (TimeoutException ex) {
 			throw new TimeoutException(timeLimitMessage());
 		}
+		// Only stop() rejects or cancels steps.
+		catch (RejectedExecutionException | CancellationException ex) {
+			throw new IllegalStateException(STOPPED, ex);
+		}
 		catch (ExecutionException ex) {
-			// On shutdown the step is interrupted as well; its own error would hide the cause.
+			// The step may report the interrupt as an error of its own, which would hide the cause.
 			if (stopping) {
-				throw new IllegalStateException("the application was stopped", ex.getCause());
+				throw new IllegalStateException(STOPPED, ex.getCause());
 			}
 			throw ex.getCause() instanceof Exception cause ? cause : ex;
 		}
-		catch (InterruptedException ex) {
-			// Not interrupted again on purpose: the failure still has to be written to the database.
-			throw new IllegalStateException("the application was stopped", ex);
-		}
 		finally {
-			// No effect on a finished step; otherwise interrupts it. Its late result is ignored.
-			future.cancel(true);
+			if (future != null) {
+				// No effect on a finished step; otherwise interrupts it. Its late result is ignored.
+				future.cancel(true);
+				activeSteps.remove(future);
+			}
 		}
 	}
 

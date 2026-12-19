@@ -11,6 +11,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 
 import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.domain.DailyStep;
@@ -21,6 +23,7 @@ import com.jobhuntagent.domain.TriggerType;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -175,7 +178,8 @@ class DailyRunOrchestratorTest {
 		});
 	}
 
-	@Test
+	// Repeated, because the order in which the threads notice the stop varies.
+	@RepeatedTest(30)
 	void stoppingTheApplicationFailsTheRun() throws Exception {
 		CountDownLatch started = new CountDownLatch(1);
 		DailyRunOrchestrator orchestrator = orchestrator(LONG, step(DailyStep.CONNECTIONS, () -> {
@@ -190,6 +194,31 @@ class DailyRunOrchestratorTest {
 
 		assertThat(run(result)).containsEntry("status", "FAILED")
 			.containsEntry("error_message", "Step 1 (Connections) failed: the application was stopped");
+	}
+
+	@Test
+	void stoppingDoesNotWaitForAStepThatIgnoresTheInterrupt() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		AtomicBoolean release = new AtomicBoolean();
+		DailyRunOrchestrator orchestrator = orchestrator(LONG, step(DailyStep.CONNECTIONS, () -> {
+			started.countDown();
+			while (!release.get()) {
+				LockSupport.parkNanos(1_000_000);
+			}
+			return StepResult.complete(null);
+		}));
+		RunTriggerResult result = orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL);
+		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+		try {
+			orchestrator.stop();
+
+			assertThat(run(result)).containsEntry("status", "FAILED")
+				.containsEntry("error_message", "Step 1 (Connections) failed: the application was stopped");
+		}
+		finally {
+			release.set(true);
+		}
 	}
 
 	@Test

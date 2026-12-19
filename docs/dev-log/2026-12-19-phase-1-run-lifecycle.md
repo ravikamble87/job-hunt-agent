@@ -23,6 +23,7 @@
 | # | Symptom | Root cause | Fix |
 | --- | --- | --- | --- |
 | 1 | The existing contract test `sameDayRepeatIsSkippedWithTheSameId` failed | It repeated a `MANUAL` trigger after one hour; a run still `RUNNING` then is past its 30 minutes and may now be resumed | The test repeats after one minute; the case after the deadline has its own test |
+| 2 | Later, on a documentation commit, CI failed in `stoppingTheApplicationFailsTheRun`: the run ended with an I/O error instead of "the application was stopped" | A race in the shutdown, not in the test. Stopping interrupted the step and also the thread that records the result. If the step ended first, that thread was already writing to the database, and an interrupt during network I/O closes the socket of a virtual thread | Only step threads are interrupted or cancelled; the recording thread may finish. The test now repeats 30 times (the old code failed 3 of 40 tests), and a new one covers a step that ignores the interrupt |
 
 ## Decisions
 
