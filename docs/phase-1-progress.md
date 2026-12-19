@@ -7,10 +7,10 @@ Updated after every task, so a new session can continue from here.
 - Task 1, tracker import: [dev log](dev-log/2026-12-19-phase-1-tracker-import.md)
 - Task 2, candidate profile: [dev log](dev-log/2026-12-19-phase-1-candidate-profile.md)
 - Task 3, run lifecycle: [dev log](dev-log/2026-12-19-phase-1-run-lifecycle.md)
+- Task 4, one command to start a run: [dev log](dev-log/2026-12-19-phase-1-run-command.md)
 
 ## Next
 
-- Task 4: one command to start a run
 - Task 5: read endpoints
 - Task 6: security. **Stop first:** the Google OAuth client has to be created.
 - Task 7: docs and close-out, including the outdated status in `CLAUDE.md`
@@ -31,3 +31,4 @@ Updated after every task, so a new session can continue from here.
 
 - Some companies are named differently in the two tracker sheets and are imported twice. The import report lists them; fix the names in Excel before the first real import.
 - The private config folder is still empty. The real `profile-facts.yaml` and `keyword-bank.yaml` have to be written (format: `config-samples/README.md`); until then, set `PROFILE_CONFIG_DIR` to `config-samples`.
+- `deploy/.env` needs the new settings from `deploy/.env.example` before `scripts/run-daily.ps1` works.

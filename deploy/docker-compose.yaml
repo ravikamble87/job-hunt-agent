@@ -18,6 +18,37 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Only starts when named (docker compose up -d app), as scripts/run-daily.ps1 does.
+  app:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: job-hunt-agent-app/Dockerfile
+    image: job-hunt-agent-app:local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-jobhuntagent}
+      DB_USER: ${POSTGRES_USER:-jobhunt}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      TRACKER_XLSX_PATH: /data/tracker/${TRACKER_FILE:-tracker.xlsx}
+      PROFILE_CONFIG_DIR: /data/profile
+    ports:
+      - "127.0.0.1:${APP_HOST_PORT:-8080}:8080"
+    volumes:
+      # The folder, not the file: Excel replaces the file when saving, and a mounted file
+      # would stay at the old version. The defaults only keep the other services usable
+      # without these settings.
+      - type: bind
+        source: ${TRACKER_DIR:-../config-samples}
+        target: /data/tracker
+        read_only: true
+      - type: bind
+        source: ${PROFILE_CONFIG_DIR:-../config-samples}
+        target: /data/profile
+        read_only: true
+
   redis:
     image: redis:7-alpine
     ports:
