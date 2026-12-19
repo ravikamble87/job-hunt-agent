@@ -186,6 +186,10 @@ class DailyRunOrchestrator {
 		try {
 			future = stepExecutor.submit(() -> step.execute(context));
 			activeSteps.add(future);
+			// stop() may have gone through the set just before this step was added to it.
+			if (stopping) {
+				future.cancel(true);
+			}
 			return future.get(remaining.toMillis(), TimeUnit.MILLISECONDS);
 		}
 		catch (TimeoutException ex) {

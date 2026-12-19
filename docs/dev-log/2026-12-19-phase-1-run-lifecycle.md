@@ -24,6 +24,7 @@
 | --- | --- | --- | --- |
 | 1 | The existing contract test `sameDayRepeatIsSkippedWithTheSameId` failed | It repeated a `MANUAL` trigger after one hour; a run still `RUNNING` then is past its 30 minutes and may now be resumed | The test repeats after one minute; the case after the deadline has its own test |
 | 2 | Later, on a documentation commit, CI failed in `stoppingTheApplicationFailsTheRun`: the run ended with an I/O error instead of "the application was stopped" | A race in the shutdown, not in the test. Stopping interrupted the step and also the thread that records the result. If the step ended first, that thread was already writing to the database, and an interrupt during network I/O closes the socket of a virtual thread | Only step threads are interrupted or cancelled; the recording thread may finish. The test now repeats 30 times (the old code failed 3 of 40 tests), and a new one covers a step that ignores the interrupt |
+| 3 | CI failed again, in the new test for a step that ignores the interrupt: the run stayed `RUNNING` | A gap in fix 2. A step that started at the moment of stopping was not yet in the set of steps that `stop()` cancels | After adding a step to the set, the run thread checks again whether the app is stopping. Confirmed by widening the gap to 50 ms: the old code fails, the new code passes |
 
 ## Decisions
 
