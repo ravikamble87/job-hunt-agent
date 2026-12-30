@@ -10,15 +10,8 @@ import java.time.Duration;
  * stored is dropped.
  * <p>
  * Steps normally use the shortcuts on {@link StepContext}. {@link #prompt} and
- * {@link #modelReply} are not for steps but for the LLM gateway of Phase 2. It is the only
- * class that may hold a Spring AI client, takes the {@code StepContext} as a parameter, and
- * around every model call does the following:
- * <pre>{@code
- * context.events().prompt(model, promptText, inputs);
- * ... call the model, write the llm_cost_ledger row ...
- * context.events().modelReply(new ModelReply(model, text, inputTokens, outputTokens, costInr, latency));
- * }</pre>
- * So every call shows up in the viewer without any code in the step.
+ * {@link #modelReply} are not for steps but for {@code LlmClient}, which calls them around
+ * every model call. So each call shows up in the viewer without any code in the step.
  */
 public interface RunEvents {
 

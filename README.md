@@ -24,7 +24,7 @@ An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring 
 | --- | --- |
 | Language and framework | Java 21, Spring Boot 4.1, Spring AI 2 |
 | Data | PostgreSQL 15, Flyway migrations, Spring Data JDBC |
-| AI models | Claude (Anthropic / Amazon Bedrock) in production; Ollama (`qwen2.5:7b`, `nomic-embed-text`) locally |
+| AI models | Claude through the Claude Code program and a subscription, Ollama (`qwen2.5:7b`) through Spring AI, optionally Gemini; no API key needed |
 | Security | Spring Security: Google login (OpenID Connect) for one account, token for the run trigger |
 | Testing | JUnit 5, Testcontainers |
 | Containers | Multi-stage Dockerfile, layered Spring Boot jar, non-root JRE runtime |
@@ -115,6 +115,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Phase 1 summary](docs/dev-log/2026-12-19-phase-1-summary.md): what was built, the checklist, and where Phase 2 starts
 - [Run viewer](docs/dev-log/2026-12-20-phase-2-run-viewer.md): an event journal and a simple live page over Server-Sent Events
 - [Local setup](docs/dev-log/2026-12-30-phase-2-local-setup.md): one private settings file, and native PostgreSQL 15 instead of Docker
+- [Language models](docs/dev-log/2026-12-30-phase-2-llm-gateways.md): Claude, Ollama and Gemini behind one client with a ledger, a daily cap and pauses
 
 ## Architecture decisions
 
@@ -125,6 +126,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [ADR 0005](docs/adr/0005-hybrid-browser-automation.md): APIs first, read-only browser automation for LinkedIn
 - [ADR 0006](docs/adr/0006-utc-jvm-business-dates-in-india.md): JVM in UTC, business dates in India
 - [ADR 0007](docs/adr/0007-postgresql-15-without-pgvector.md): native PostgreSQL 15, without pgvector for now
+- [ADR 0008](docs/adr/0008-llm-without-an-api-key.md): language models without an API key
 
 ## Author
 

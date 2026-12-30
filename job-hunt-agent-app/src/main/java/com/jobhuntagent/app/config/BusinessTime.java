@@ -16,4 +16,9 @@ public final class BusinessTime {
 		return LocalDate.ofInstant(instant, ZONE);
 	}
 
+	/** The moment the business day of {@code instant} began. */
+	public static Instant startOfDay(Instant instant) {
+		return dateOf(instant).atStartOfDay(ZONE).toInstant();
+	}
+
 }

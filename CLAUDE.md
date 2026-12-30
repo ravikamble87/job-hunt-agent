@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: it proposes, the user decides.** The agent never applies, sends, connects or replies on its own; every outward action is a draft awaiting approval.
 
-Status: Phase 1 is done, Phase 2 (GenAI) has started with the run viewer. Working: tracker import, candidate profile, run lifecycle with resume, live run viewer, read endpoints, Google login. The eight run steps are placeholders, and no Spring AI dependency is used yet (only its BOM is imported). The README also describes planned features; check the code before assuming one exists. Progress and agreed decisions: `docs/phase-2-progress.md` and `docs/phase-1-progress.md`.
+Status: Phase 1 is done, Phase 2 (GenAI) has started with the run viewer. Working: tracker import, candidate profile, run lifecycle with resume, live run viewer, read endpoints, Google login. The eight run steps are placeholders. Models can be called (`llm` package), but no step does so yet. The README also describes planned features; check the code before assuming one exists. Progress and agreed decisions: `docs/phase-2-progress.md` and `docs/phase-1-progress.md`.
 
 ## Commands
 
@@ -48,14 +48,15 @@ The V1 schema encodes most of the intended design:
 - `daily_run`: the `UNIQUE (run_date)` constraint **is** the once-a-day run lock.
 - `run_step`: steps 1-8 of a run, with input, output, evidence and guardrail results as `jsonb`, plus prompt version and cost.
 - `action_item`: proposed actions with their drafts. They outlive the run that created them (`ON DELETE SET NULL`), whereas run steps cascade.
-- `llm_cost_ledger` and `budget`: every LLM call is meant to go through a single gateway that writes a ledger row and enforces the budget (alert at `alert_pct`, refuse calls at 100% when `hard_stop`). Costs are in INR.
+- `llm_cost_ledger`: one row per model call, written by `LlmClient` before the call so that running calls count towards the daily cap. `budget` is not enforced: no provider is paid per call (ADR 0008).
 
-The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`.
+The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`. V5 adds task type, outcome and duration to the ledger.
 
 Packages in the app module:
 
 - `run`: `RunTrigger` claims or resumes the day; `DailyRunOrchestrator` executes the `Step` beans in `DailyStep` order on virtual threads. The first failure or the 30-minute deadline ends the run. Every write checks that the attempt still owns the run. A real step replaces its bean in `PlaceholderStepsConfig`.
-- `run`, viewer: steps tell their story through `StepContext` (`say`, `detail`, ...), in words a child understands; `RunEventJournal` stores it and `RunEventStreams` sends it to `static/run.html`. The texts of the steps are in `DailyStep`. The future LLM gateway must emit `PROMPT` and `MODEL_REPLY` (see the Javadoc of `RunEvents`).
+- `run`, viewer: steps tell their story through `StepContext` (`say`, `detail`, ...), in words a child understands; `RunEventJournal` stores it and `RunEventStreams` sends it to `static/run.html`. The texts of the steps are in `DailyStep`.
+- `llm`: `LlmClient` is the only way to a model; it chooses it, keeps limits, writes the ledger and the `PROMPT`/`MODEL_REPLY` events. Behind it one `LlmGateway` per provider (Claude CLI, Ollama, Gemini).
 - `tracker`: Excel import. A dry run does the real writes and rolls them back. Unclear cells are reported, never guessed.
 - `profile`: the two YAML files, read and validated at startup; invalid files stop the app.
 - `company`: read side of the companies.
@@ -84,7 +85,7 @@ Packages in the app module:
 ## Rules the code does not show yet
 - Business dates (run_date, due dates, "today") are in Asia/Kolkata, computed from an
   injected java.time.Clock. Never call LocalDate.now() without a clock or zone.
-- Flyway migrations are immutable once applied: add V5, V6..., never edit an old one. (V1 was changed once, before
+- Flyway migrations are immutable once applied: add V6, V7..., never edit an old one. (V1 was changed once, before
   the first native database existed: ADR 0007.)
 - Tests for an interface are contract tests named after it (RunTrigger -> RunTriggerContractTest),
   so any implementation can run them. Use a real PostgreSQL (see Commands), not H2.

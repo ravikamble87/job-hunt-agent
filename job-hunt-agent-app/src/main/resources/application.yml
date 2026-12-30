@@ -25,6 +25,15 @@ spring:
             client-id: ${jobhunt.login.google-client-id}
             client-secret: ${jobhunt.login.google-client-secret}
 
+  # The model is chosen per call; embeddings are not used yet.
+  ai:
+    ollama:
+      base-url: ${jobhunt.llm.ollama.base-url:http://localhost:11434}
+    model:
+      embedding: none
+    retry:
+      max-attempts: 2
+
 management:
   endpoints:
     web:

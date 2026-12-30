@@ -167,8 +167,8 @@ class DailyRunOrchestrator {
 			if (!definition.runsIn(attempt.mode()) || outputs.containsKey(definition.number())) {
 				continue;
 			}
-			StepContext context = new StepContext(attempt.runId(), attempt.runDate(), attempt.mode(), outputs,
-					jsonMapper, new StepEvents(journal, attempt, definition));
+			StepContext context = new StepContext(attempt.runId(), attempt.runDate(), attempt.mode(), definition,
+					outputs, jsonMapper, new StepEvents(journal, attempt, definition));
 			Instant startedAt = clock.instant();
 			startStep(attempt, definition, inputJson(step, context, attempt), startedAt);
 			String output;

@@ -17,17 +17,20 @@ public class StepContext {
 
 	private final RunMode mode;
 
+	private final DailyStep step;
+
 	private final Map<Integer, String> outputs;
 
 	private final JsonMapper jsonMapper;
 
 	private final RunEvents events;
 
-	StepContext(long runId, LocalDate runDate, RunMode mode, Map<Integer, String> outputs, JsonMapper jsonMapper,
-			RunEvents events) {
+	StepContext(long runId, LocalDate runDate, RunMode mode, DailyStep step, Map<Integer, String> outputs,
+			JsonMapper jsonMapper, RunEvents events) {
 		this.runId = runId;
 		this.runDate = runDate;
 		this.mode = mode;
+		this.step = step;
 		this.outputs = Map.copyOf(outputs);
 		this.jsonMapper = jsonMapper;
 		this.events = events;
@@ -44,6 +47,11 @@ public class StepContext {
 
 	public RunMode mode() {
 		return mode;
+	}
+
+	/** The step this context was made for. */
+	public DailyStep step() {
+		return step;
 	}
 
 	/**

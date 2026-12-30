@@ -4,11 +4,12 @@
 
 - Run viewer: [dev log](dev-log/2026-12-20-phase-2-run-viewer.md)
 - Local setup without Docker: [dev log](dev-log/2026-12-30-phase-2-local-setup.md)
+- Language models: [dev log](dev-log/2026-12-30-phase-2-llm-gateways.md)
 
 ## Next
 
-1. The LLM gateway: cost ledger, budget, and the `PROMPT` and `MODEL_REPLY` events (see the dev log above).
-2. The first real step. It replaces its bean in `PlaceholderStepsConfig`.
+1. `docs/architecture.md` and the ADRs for "approve, then act" and "PostgreSQL is the record".
+2. The morning sweep, Naukri first.
 
 ## Agreed decisions
 

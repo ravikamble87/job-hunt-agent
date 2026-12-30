@@ -90,7 +90,8 @@ jobhunt:
     ollama:
       base-url: http://localhost:11434
       model: "qwen2.5:7b"
-    # Optional, free tier. Without a key Gemini is not used.
+    # Optional, free tier. Without a key Gemini is not used, and even with one only for tasks
+    # pinned to it above. Google may use what is sent to the free tier to improve its products.
     # gemini:
     #   api-key: change-me
     #   model: change-me
