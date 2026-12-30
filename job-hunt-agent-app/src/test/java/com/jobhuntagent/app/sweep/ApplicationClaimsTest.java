@@ -202,12 +202,12 @@ class ApplicationClaimsTest {
 				"Pune", null, null, PosterType.AGENCY, null));
 
 		assertThat(first.isNew()).isTrue();
-		assertThat(second).isEqualTo(new JobPostings.Saved(first.id(), false));
+		assertThat(second).isEqualTo(new JobPostings.Saved(first.id(), false, false));
 		assertThat(jdbcClient.sql("SELECT title, description, fingerprint, apply_method FROM job_posting").query().singleRow())
 			.containsEntry("title", "Java Architect")
 			.containsEntry("description", "About the job")
 			.containsEntry("fingerprint", "globex|architect java|pune")
-			.containsEntry("apply_method", null);
+			.containsEntry("apply_method", "QUICK");
 	}
 
 	@Test

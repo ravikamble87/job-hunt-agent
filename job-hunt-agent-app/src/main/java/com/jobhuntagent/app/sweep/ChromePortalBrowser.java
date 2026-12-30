@@ -1,0 +1,266 @@
+package com.jobhuntagent.app.sweep;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.BrowserType.LaunchPersistentContextOptions;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.PlaywrightException;
+import com.microsoft.playwright.Response;
+import com.microsoft.playwright.TimeoutError;
+import com.microsoft.playwright.options.WaitForSelectorState;
+import com.microsoft.playwright.options.WaitUntilState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The installed Chrome with a profile of its own, so the user's normal windows and sign-ins are
+ * never touched. It opens with the first tab and closes with the last one.
+ * <p>
+ * Playwright allows only the thread that created it, and Chrome only one process per profile.
+ * So all portals share one window, and one thread does every call. Portals wait for each
+ * other only while a page loads, not during the long pauses between two pages.
+ */
+class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
+
+	private static final Logger log = LoggerFactory.getLogger(ChromePortalBrowser.class);
+
+	private static final double PAGE_TIMEOUT_MS = 30_000;
+
+	private final ExecutorService thread = Executors
+		.newSingleThreadExecutor(Thread.ofPlatform().name("portal-browser").daemon().factory());
+
+	private final Path profile;
+
+	private final boolean headless;
+
+	private final double elementTimeoutMs;
+
+	// Used only on the thread above.
+	private Playwright playwright;
+
+	private BrowserContext window;
+
+	private int openTabs;
+
+	/** {@code headless} is for tests: portals should see a normal window, and so should the user. */
+	ChromePortalBrowser(Path profile, boolean headless, double elementTimeoutMs) {
+		this.profile = profile;
+		this.headless = headless;
+		this.elementTimeoutMs = elementTimeoutMs;
+	}
+
+	@Override
+	public PortalTab openTab(String portalUrl) throws PortalStoppedException, InterruptedException {
+		return onThread(() -> {
+			if (window == null) {
+				openWindow();
+			}
+			Page page = window.newPage();
+			openTabs++;
+			return new Tab(page, window, host(portalUrl));
+		});
+	}
+
+	private void openWindow() throws PortalStoppedException {
+		try {
+			// Playwright may be left over from a window that the user closed.
+			closeWindow();
+			protectProfile();
+			playwright = Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+			window = playwright.chromium()
+				.launchPersistentContext(profile, new LaunchPersistentContextOptions().setChannel("chrome")
+					.setHeadless(headless)
+					// Off by default in Playwright, but these are pages from the internet.
+					.setChromiumSandbox(true)
+					.setAcceptDownloads(false));
+			// The user may close the window; the next tab then opens a new one.
+			window.onClose(closed -> {
+				if (window == closed) {
+					window = null;
+				}
+			});
+		}
+		catch (PlaywrightException | IOException ex) {
+			closeWindow();
+			throw new PortalStoppedException("Chrome did not open. Is it installed, and is no other window open with the "
+					+ "profile of the app? " + firstLine(ex));
+		}
+	}
+
+	/** The folder will hold sign-ins and may be inside a repository. */
+	private void protectProfile() throws IOException {
+		Files.createDirectories(profile);
+		Path ignore = profile.resolve(".gitignore");
+		if (!Files.exists(ignore)) {
+			Files.writeString(ignore, "*\n");
+		}
+	}
+
+	private void closeWindow() {
+		BrowserContext open = window;
+		window = null;
+		openTabs = 0;
+		try {
+			if (open != null) {
+				open.close();
+			}
+			if (playwright != null) {
+				playwright.close();
+			}
+		}
+		catch (PlaywrightException ex) {
+			// Already gone, for example because the user closed it.
+		}
+		playwright = null;
+	}
+
+	/** Ends Chrome with the app. */
+	@Override
+	public void close() {
+		try {
+			thread.submit(this::closeWindow);
+		}
+		catch (RejectedExecutionException ex) {
+			return;
+		}
+		thread.close();
+	}
+
+	private <T> T onThread(Callable<T> work) throws PortalStoppedException, InterruptedException {
+		Future<T> result;
+		try {
+			result = thread.submit(work);
+		}
+		catch (RejectedExecutionException ex) {
+			throw new PortalStoppedException("The app is closing.");
+		}
+		try {
+			// An interrupt ends only the wait. Interrupting Playwright itself would break it.
+			return result.get();
+		}
+		catch (ExecutionException ex) {
+			switch (ex.getCause()) {
+				case PortalStoppedException stopped -> throw stopped;
+				case PlaywrightException failed -> {
+					log.warn("The browser had a problem", failed);
+					throw new PortalStoppedException("The browser had a problem, or was closed. " + firstLine(failed));
+				}
+				default -> throw new IllegalStateException(ex.getCause());
+			}
+		}
+	}
+
+	/** Also accepts the subdomains, but not the hosts of others. */
+	private static String host(String url) {
+		return URI.create(url).getHost().replaceFirst("^www\\.", "");
+	}
+
+	private static boolean belongsTo(String url, String host) {
+		String actual = Optional.ofNullable(URI.create(url).getHost()).orElse("");
+		return actual.equals(host) || actual.endsWith("." + host);
+	}
+
+	/** Playwright writes "Error {", and then the message in quotes on the next line. */
+	private static String firstLine(Exception ex) {
+		String message = Optional.ofNullable(ex.getMessage()).orElse("");
+		Matcher quoted = Pattern.compile("message='([^\n]*)").matcher(message);
+		return quoted.find() ? quoted.group(1) : message.strip().lines().findFirst().orElse("");
+	}
+
+	private class Tab implements PortalTab {
+
+		private final Page page;
+
+		private final BrowserContext owner;
+
+		private final String host;
+
+		private boolean closed;
+
+		Tab(Page page, BrowserContext owner, String host) {
+			this.page = page;
+			this.owner = owner;
+			this.host = host;
+		}
+
+		@Override
+		public LoadedPage load(String url, String expected) throws PortalStoppedException, InterruptedException {
+			// The link comes from a page, which could point anywhere.
+			if (!belongsTo(url, host)) {
+				throw new IllegalArgumentException("Not a page of " + host);
+			}
+			return onThread(() -> {
+				Response response;
+				try {
+					response = page.navigate(url, new Page.NavigateOptions().setWaitUntil(WaitUntilState.DOMCONTENTLOADED)
+						.setTimeout(PAGE_TIMEOUT_MS));
+				}
+				catch (TimeoutError ex) {
+					throw new PortalStoppedException("The site did not answer in time.");
+				}
+				boolean complete = appears(expected);
+				String html = page.content();
+				if (!belongsTo(page.url(), host)) {
+					throw new PortalStoppedException("The site sent the browser to another one, perhaps to sign in.");
+				}
+				Optional<String> reason = PortalGate.reasonToStop((response != null) ? response.status() : 200, page.url(),
+						html, complete);
+				if (reason.isPresent()) {
+					throw new PortalStoppedException(reason.get());
+				}
+				return new LoadedPage(page.url(), html, complete);
+			});
+		}
+
+		private boolean appears(String expected) {
+			try {
+				page.waitForSelector(expected, new Page.WaitForSelectorOptions().setState(WaitForSelectorState.ATTACHED)
+					.setTimeout(elementTimeoutMs));
+				return true;
+			}
+			catch (TimeoutError ex) {
+				return false;
+			}
+		}
+
+		/** Does not wait, so that it also works for an interrupted thread. */
+		@Override
+		public void close() {
+			try {
+				thread.submit(() -> {
+					// A tab of an earlier window does not count for the current one.
+					if (closed || owner != window) {
+						return;
+					}
+					closed = true;
+					openTabs--;
+					if (openTabs == 0) {
+						closeWindow();
+						return;
+					}
+					page.close();
+				});
+			}
+			catch (RejectedExecutionException ex) {
+				// The app is closing, and Chrome with it.
+			}
+		}
+
+	}
+
+}

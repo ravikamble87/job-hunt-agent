@@ -7,6 +7,7 @@ import com.jobhuntagent.app.llm.LlmClient;
 import com.jobhuntagent.app.llm.LlmException;
 import com.jobhuntagent.app.llm.LlmRequest;
 import com.jobhuntagent.app.profile.SkillNames;
+import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.ScoringSettings;
 import com.jobhuntagent.domain.LlmTask;
 import com.jobhuntagent.domain.ScoredBy;
@@ -54,15 +55,15 @@ class BorderlineJobScorer implements JobScorer {
 	}
 
 	@Override
-	public JobScore score(FoundJob job, SweepContext context) throws InterruptedException {
-		JobScore byRules = rules.score(job, context);
+	public JobScore score(FoundJob job, RunEvents events) throws InterruptedException {
+		JobScore byRules = rules.score(job, events);
 		// Without a description the model knows no more than the rules.
 		if (byRules.points() < settings.borderlineFrom() || byRules.points() > settings.borderlineTo()
 				|| job.description() == null || job.description().isBlank()) {
 			return byRules;
 		}
 		try {
-			String reply = llm.ask(context.runId(), null, context.events(),
+			String reply = llm.ask(null, null, events,
 					LlmRequest.json(LlmTask.SCORE, prompt(job, byRules), SCHEMA));
 			JsonNode answer = jsonMapper.readTree(reply);
 			if (!answer.path("score").isInt()) {

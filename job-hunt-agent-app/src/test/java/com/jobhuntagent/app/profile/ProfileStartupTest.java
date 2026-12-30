@@ -35,7 +35,7 @@ class ProfileStartupTest {
 	}
 
 	private static PathSettings paths(String folder) {
-		return new PathSettings(folder, "t", "a", "r", "c", ".", "o", "w");
+		return new PathSettings(folder, "t", "a", "r", "c", ".", "o", "w", "b");
 	}
 
 	@Configuration(proxyBeanMethods = false)

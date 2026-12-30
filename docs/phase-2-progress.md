@@ -8,13 +8,13 @@
 - Target architecture: [document](architecture.md), [dev log](dev-log/2026-12-30-phase-2-target-architecture.md)
 - Morning sweep, step 1, jobs, claims and caps: [dev log](dev-log/2026-12-30-phase-2-claims-and-caps.md)
 - Morning sweep, step 2, scoring and screening answers: [dev log](dev-log/2026-12-30-phase-2-scoring-and-answers.md)
+- Morning sweep, step 3, browser and Naukri search: [dev log](dev-log/2026-12-30-phase-2-naukri-search.md)
 
 ## Next
 
 The morning sweep, Naukri first, in `APPROVE_FIRST` mode:
 
-1. The browser and the Naukri steps, search only.
-2. The page with tick boxes, then applying, export and the tracker copy.
+1. The page with tick boxes, then applying, export and the tracker copy.
 
 ## Agreed decisions
 

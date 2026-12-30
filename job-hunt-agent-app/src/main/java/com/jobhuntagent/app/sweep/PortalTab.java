@@ -1,0 +1,21 @@
+package com.jobhuntagent.app.sweep;
+
+/** For one thread at a time, like a person working in one tab. */
+interface PortalTab extends AutoCloseable {
+
+	/**
+	 * Opens a page and waits a while for an element that matches the CSS selector
+	 * {@code expected}.
+	 * @throws PortalStoppedException if the portal shows a captcha, sign-in or warning instead.
+	 * Nobody tries to get around these.
+	 */
+	LoadedPage load(String url, String expected) throws PortalStoppedException, InterruptedException;
+
+	@Override
+	void close();
+
+	/** {@code complete} is false if the expected element did not appear. */
+	record LoadedPage(String url, String html, boolean complete) {
+	}
+
+}

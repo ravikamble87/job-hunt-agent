@@ -20,7 +20,7 @@ class RuleJobScorerTest extends JobScorerContractTest {
 
 	@Test
 	void theReasonsExplainThePoints() {
-		JobScore score = scorer.score(job("Java Lead", "15-20 Yrs", "Java with k8s"), context());
+		JobScore score = scorer.score(job("Java Lead", "15-20 Yrs", "Java with k8s"), EVENTS);
 
 		assertThat(score).isEqualTo(new JobScore(3, List.of("+3 level: Lead", "+1 core skills: Java",
 				"+1 platform: Kubernetes", "-2 asks for 15-20 Yrs of experience"), ScoredBy.RULES));
@@ -36,7 +36,7 @@ class RuleJobScorerTest extends JobScorerContractTest {
 			Java Lead       | Spring Boot                | 5
 			""")
 	void onlyWholeWordsCount(String title, String description, int points) {
-		assertThat(scorer.score(job(title, null, description), context()).points()).isEqualTo(points);
+		assertThat(scorer.score(job(title, null, description), EVENTS).points()).isEqualTo(points);
 	}
 
 	@ParameterizedTest
@@ -52,7 +52,7 @@ class RuleJobScorerTest extends JobScorerContractTest {
 			Not disclosed  | 10
 			""")
 	void experienceOutsideOfTheRangeCostsPoints(String experience, int points) {
-		assertThat(scorer.score(job("Java Lead", experience, PERFECT), context()).points()).isEqualTo(points);
+		assertThat(scorer.score(job("Java Lead", experience, PERFECT), EVENTS).points()).isEqualTo(points);
 	}
 
 }

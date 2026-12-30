@@ -20,8 +20,10 @@ Two rules shape everything:
 | Daily run with resume, event journal, live run viewer | Built; its eight steps are placeholders |
 | Access to Claude, Ollama and Gemini, with ledger and daily cap | Built; not used by a step yet |
 | Morning sweep: job table, claims against double applications, caps | Built; nothing uses them yet |
-| Morning sweep: scoring, screening answers | Built; nothing uses them yet |
-| Morning sweep: portals, applying | Planned, next; Naukri first |
+| Morning sweep: scoring | Built |
+| Morning sweep: screening answers | Built; nothing uses them yet |
+| Morning sweep: searching | Built for Naukri |
+| Morning sweep: other portals, applying | Planned, next; Naukri first |
 | Jobs page, export, tracker copy | Planned, with the sweep |
 | Finding people | Planned |
 | Writing to people | Planned, last |
@@ -38,8 +40,8 @@ flowchart LR
     llm --> ollama[Ollama]
     llm --> claude[Claude program]
     llm --> gemini[Gemini, optional]
-    app -. planned .-> browser[Chrome with its own profile]
-    browser -.-> portals[Job portals]
+    app --> browser[Chrome with its own profile]
+    browser --> portals[Job portals]
     app -. planned .-> files[Exports and tracker copy]
 ```
 
@@ -103,7 +105,7 @@ flowchart LR
 | Tools of a model | Only web search and web pages; no files, commands, browser or plugins | Built |
 | Pause | After a limit or a missing sign-in the AI pauses; nothing crashes | Built |
 | Checker | Rules check every output; a different model judges a sample, and everything that goes to a person. No model grades its own work | Planned |
-| Gates | A portal stops at a captcha, one-time password, login or warning page, and the others go on. No attempt to get around it | Planned |
+| Gates | A portal stops at a captcha, one-time password, login or warning page, and the others go on. No attempt to get around it | Built |
 | Caps | Per portal, in total, and for LinkedIn invitations and messages | Applications built; LinkedIn planned |
 | Sign-ins | The browser profile holds them; the app never sees a portal password | Planned |
 

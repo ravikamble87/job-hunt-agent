@@ -48,6 +48,8 @@ jobhunt:
     output: output
     # An empty folder in which the AI runs.
     agent-work: agent-work
+    # The Chrome profile for the portals. It will hold your sign-ins: never copy or share it.
+    chrome-profile: chrome-profile
 
   run:
     # Portals that are worked on at the same time. Inside a portal it is always one job at a time.
@@ -136,6 +138,7 @@ jobhunt:
   #   daily-cap: 10            the most applications in a day, whatever is set elsewhere
   #   min-delay-seconds: 30    the pause between two jobs is random between these two
   #   max-delay-seconds: 90
+  #   max-jobs-read: 15        the most job pages opened in one search, best-looking first
   #   auto-per-day, manual-per-day: this portal's own values instead of apply.*-per-portal
   portals:
     - name: naukri

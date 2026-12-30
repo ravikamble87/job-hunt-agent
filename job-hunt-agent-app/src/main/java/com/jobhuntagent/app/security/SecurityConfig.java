@@ -42,7 +42,8 @@ class SecurityConfig {
 	/** Pages a person opens directly; the login leads back to them. */
 	private static final RequestMatcher VIEWER_PAGES = new OrRequestMatcher(
 			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/run/today"),
-			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/run.html"));
+			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/run.html"),
+			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/jobs.html"));
 
 	private static final RequestMatcher LOGIN_PAGES = new OrRequestMatcher(
 			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/"), VIEWER_PAGES);

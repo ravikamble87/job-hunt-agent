@@ -6,6 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.jobhuntagent.app.profile.SkillNames;
+import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.ScoringSettings;
 import com.jobhuntagent.app.settings.ScoringSettings.Criterion;
 import com.jobhuntagent.domain.ScoredBy;
@@ -41,7 +42,7 @@ class RuleJobScorer implements JobScorer {
 	}
 
 	@Override
-	public JobScore score(FoundJob job, SweepContext context) {
+	public JobScore score(FoundJob job, RunEvents events) {
 		String everything = String.join("\n", job.title(), job.company(),
 				(job.description() != null) ? job.description() : "");
 		List<String> reasons = new ArrayList<>();

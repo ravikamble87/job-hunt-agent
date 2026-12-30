@@ -16,7 +16,8 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 		@DefaultValue("resume/resume.pdf") @NotBlank String resume,
 		@DefaultValue("candidate-answers.yaml") @NotBlank String candidateAnswers,
 		@DefaultValue(".") @NotBlank String profile, @DefaultValue("output") @NotBlank String output,
-		@DefaultValue("agent-work") @NotBlank String agentWork) {
+		@DefaultValue("agent-work") @NotBlank String agentWork,
+		@DefaultValue("chrome-profile") @NotBlank String chromeProfile) {
 
 	public Path trackerFile() {
 		return resolve(tracker);
@@ -39,6 +40,11 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 	/** The working directory of AI subprocesses. */
 	public Path agentWorkFolder() {
 		return resolve(agentWork);
+	}
+
+	/** The profile of the browser that visits the portals. Holds sign-ins, so it is as secret as a password. */
+	public Path chromeProfileFolder() {
+		return resolve(chromeProfile);
 	}
 
 	private Path resolve(String path) {

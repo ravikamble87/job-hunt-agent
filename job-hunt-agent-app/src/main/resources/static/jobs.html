@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jobs - Job Hunt Agent</title>
+  <style>
+    :root { color-scheme: light dark; --page: #ffffff; --text: #16181d; --quiet: #4a5060; --box: #f1f3f7;
+      --line: #868d9d; --working: #0b4fc4; --good: #11662d; --bad: #b3131c; }
+    @media (prefers-color-scheme: dark) {
+      :root { --page: #14161b; --text: #f3f4f7; --quiet: #bcc2cf; --box: #22262e; --line: #7d8494;
+        --working: #8db8ff; --good: #7fdc9a; --bad: #ff9d9d; }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0 auto; max-width: 76rem; padding: .8rem 1rem; font: 1.1rem/1.45 system-ui, sans-serif;
+      background: var(--page); color: var(--text); }
+    a, summary { color: var(--working); }
+    summary { cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--working); outline-offset: 2px; }
+    h1 { margin: 0 0 .5rem; }
+    h2 { margin: 1.2rem 0 .4rem; }
+    button { font: inherit; font-weight: 700; padding: .5rem 1rem; color: var(--text); background: var(--page);
+      border: 2px solid var(--line); border-radius: .5rem; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li.card { margin-bottom: .5rem; padding: .6rem .9rem; border: 2px solid var(--line); border-radius: .7rem;
+      background: var(--box); overflow-wrap: anywhere; }
+    .state { font-weight: 700; }
+    .RUNNING { color: var(--working); } .DONE { color: var(--good); } .STOPPED, .FAILED { color: var(--bad); }
+    .job { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0 .8rem; }
+    .score { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+    .score small { font-size: .9rem; font-weight: 400; }
+    .title { font-weight: 700; }
+    .quiet { color: var(--quiet); font-size: 1rem; }
+    details { font-size: 1rem; }
+    details ul { margin: .3rem 0 0 1.2rem; list-style: disc; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Jobs seen today</h1>
+    <p>I only look and give points. <strong>I do not apply to anything here.</strong> <a href="/">Start page</a></p>
+    <p><button id="search">Look for jobs now</button></p>
+    <p id="note" role="status"></p>
+    <h2>Websites</h2>
+    <ul id="portals"></ul>
+    <h2 id="jobs-title">Jobs</h2>
+    <p><label><input type="checkbox" id="all"> Also show jobs whose page I have not opened</label></p>
+    <ul id="jobs"></ul>
+  </main>
+  <script>
+    'use strict';
+    const STATES = { RUNNING: '▶ Looking', DONE: '✔ Done', STOPPED: '✖ Stopped, needs you', FAILED: '✖ Problem' };
+    const byId = id => document.getElementById(id);
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+    const open = new Set(); // what the user has unfolded, because the page is drawn again and again
+    let today = null;
+    let drawn = '';
+
+    /** Text is always set as text, so data from a job page can never run as HTML. */
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined && text !== null) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    function csrfToken() {
+      const cookie = document.cookie.split('; ').find(entry => entry.startsWith('XSRF-TOKEN='));
+      return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
+    }
+
+    async function call(path, options) {
+      const response = await fetch(path, options);
+      if (response.status === 401) { location.reload(); throw new Error('Please sign in.'); }
+      if (!response.ok) throw new Error('The app answered with ' + response.status + '.');
+      return response.json();
+    }
+
+    function folding(key, title) {
+      const details = element('details');
+      details.append(element('summary', title));
+      details.open = open.has(key);
+      details.addEventListener('toggle', () => details.open ? open.add(key) : open.delete(key));
+      return details;
+    }
+
+    function portalCard(name) {
+      const run = today.runs.find(candidate => candidate.portal === name);
+      const card = element('li', null, 'card');
+      card.append(element('strong', name + ' '));
+      if (!run) { card.append(element('span', 'Not started today', 'quiet')); return card; }
+      card.append(element('span', STATES[run.status], 'state ' + run.status),
+        element('div', (run.message ? run.message + ' ' : '') + run.jobsFound + ' seen, ' + run.jobsNew + ' new, '
+          + run.jobsRead + ' opened.'));
+      const story = folding('run-' + run.id, 'What happened');
+      const list = element('ul');
+      const load = async () => {
+        const events = await call('/api/portals/runs/' + run.id + '/events');
+        list.replaceChildren(...events.filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind))
+          .map(event => element('li', time.format(new Date(event.at)) + ' ' + event.message)));
+      };
+      story.addEventListener('toggle', () => { if (story.open) load().catch(showError); });
+      story.append(list);
+      card.append(story);
+      return card;
+    }
+
+    function jobCard(job) {
+      const card = element('li', null, 'card job');
+      const score = element('div', job.score ?? '?', 'score');
+      score.append(element('small', ' of 10'));
+      const body = element('div');
+      const link = element('a', job.title, 'title');
+      if (job.url.startsWith('https://')) { link.href = job.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+      const facts = [job.company, job.location, job.experience, job.portal];
+      if (job.posterType === 'AGENCY') facts.push('posted by an agency');
+      if (job.applyHere === false) facts.push('apply on the company site');
+      if (!job.read) facts.push('page not opened yet');
+      if (job.claimedOn) facts.push('already applied through ' + job.claimedOn);
+      const why = folding('job-' + job.id, 'Why these points');
+      const reasons = element('ul');
+      reasons.append(...job.reasons.map(reason => element('li', reason)));
+      why.append(reasons);
+      body.append(link, element('div', facts.filter(Boolean).join(' · '), 'quiet'), why);
+      card.append(score, body);
+      return card;
+    }
+
+    function draw() {
+      const jobs = today.jobs.filter(job => job.read || byId('all').checked);
+      byId('portals').replaceChildren(...today.portals.map(portalCard));
+      byId('jobs').replaceChildren(...jobs.map(jobCard));
+      byId('jobs-title').textContent = 'Jobs (' + jobs.length + ')';
+      const names = today.portals.filter(name => !today.runs.some(run => run.portal === name && run.status === 'RUNNING'));
+      byId('search').disabled = names.length === 0;
+    }
+
+    const showError = error => { byId('note').textContent = 'That did not work: ' + error.message; };
+
+    async function refresh() {
+      const news = await call('/api/portals/today');
+      const text = JSON.stringify(news);
+      if (text === drawn) return; // Drawing again would move the keyboard focus.
+      drawn = text;
+      today = news;
+      draw();
+    }
+
+    async function keepFresh() {
+      try { await refresh(); } catch (error) { showError(error); }
+      setTimeout(keepFresh, 4000);
+    }
+
+    byId('all').addEventListener('change', draw);
+    byId('search').addEventListener('click', async () => {
+      byId('search').disabled = true;
+      try {
+        const started = await call('/api/portals/search', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrfToken() } });
+        byId('note').textContent = started.length ? 'A Chrome window opens. Please leave it alone; it closes by itself.'
+          : 'Nothing to start: I am already looking.';
+        await refresh();
+      } catch (error) { showError(error); byId('search').disabled = false; }
+    });
+    keepFresh();
+  </script>
+</body>
+</html>

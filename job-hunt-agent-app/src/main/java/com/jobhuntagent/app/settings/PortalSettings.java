@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.jobhuntagent.domain.ApplyMethod;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -23,7 +24,7 @@ public record PortalSettings(
 		@DefaultValue("true") boolean enabled, @NotEmpty List<@NotNull ApplyMethod> applyMethods,
 		@NotEmpty List<@NotBlank String> searchQueries, @DefaultValue("10") @Min(0) int dailyCap,
 		@DefaultValue("30") @Min(1) int minDelaySeconds, @DefaultValue("90") @Min(1) int maxDelaySeconds,
-		@Min(0) Integer autoPerDay, @Min(0) Integer manualPerDay) {
+		@DefaultValue("15") @Min(0) @Max(50) int maxJobsRead, @Min(0) Integer autoPerDay, @Min(0) Integer manualPerDay) {
 
 	static final String LINKEDIN = "linkedin";
 

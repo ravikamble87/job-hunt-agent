@@ -58,8 +58,8 @@ public class LlmClient {
 		return ask(context.runId(), context.step().number(), context.events(), request);
 	}
 
-	/** {@code stepNo} is null for work that belongs to a run but to none of its steps. */
-	public String ask(long runId, Integer stepNo, RunEvents events, LlmRequest request)
+	/** Both ids are null for work beside the daily run; {@code stepNo} alone for work of a run outside of its steps. */
+	public String ask(Long runId, Integer stepNo, RunEvents events, LlmRequest request)
 			throws LlmException, InterruptedException {
 		LlmSettings.Model choice = choose(request.task());
 		LlmProvider provider = choice.provider();

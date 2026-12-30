@@ -1,0 +1,262 @@
+package com.jobhuntagent.app.sweep;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+
+import com.jobhuntagent.app.TestcontainersConfiguration;
+import com.jobhuntagent.app.settings.PortalSettings;
+import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
+import com.jobhuntagent.domain.ApplyMethod;
+import com.jobhuntagent.domain.PortalRunStatus;
+import com.jobhuntagent.domain.PosterType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mockito;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// Not @Transactional: the searches run on threads of their own.
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class PortalSearchTest {
+
+	private final JdbcClient jdbcClient;
+
+	private final PortalRuns runs;
+
+	private final JobPostings postings;
+
+	private final Clock clock;
+
+	private final RuleJobScorer scorer = new RuleJobScorer(JobScorerContractTest.SETTINGS, JobScorerContractTest.SKILLS);
+
+	private final AtomicInteger pauses = new AtomicInteger();
+
+	private PortalSearch search;
+
+	@Autowired
+	PortalSearchTest(JdbcClient jdbcClient, PortalRuns runs, JobPostings postings, Clock clock) {
+		this.jdbcClient = jdbcClient;
+		this.runs = runs;
+		this.postings = postings;
+		this.clock = clock;
+	}
+
+	@BeforeEach
+	@AfterEach
+	void clean() {
+		if (search != null) {
+			search.stop();
+		}
+		jdbcClient.sql("DELETE FROM portal_run").update();
+		jdbcClient.sql("DELETE FROM job_posting").update();
+	}
+
+	@Test
+	void theBestJobsAreOpenedFirstAndOnlyOnce() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Sales Executive"), job("alpha", "2", "Java Lead"),
+				job("alpha", "3", "Java Banking Lead"), job("alpha", "4", "Java Lead for Kafka"));
+		start(2, alpha);
+
+		PortalRun run = finished("alpha");
+		assertThat(run).extracting(PortalRun::status, PortalRun::jobsFound, PortalRun::jobsNew, PortalRun::jobsRead)
+			.containsExactly(PortalRunStatus.DONE, 4, 4, 2);
+		assertThat(alpha.read).containsExactly("3", "4");
+		// Before the second search text, and before each of the two pages.
+		assertThat(pauses).hasValue(3);
+
+		search.start();
+		run = finished("alpha");
+		assertThat(run).extracting(PortalRun::jobsNew, PortalRun::jobsRead).containsExactly(0, 1);
+		assertThat(alpha.read).containsExactly("3", "4", "2");
+	}
+
+	@Test
+	void theResultIsStoredForThePage() throws Exception {
+		start(5, new FakeAgent("alpha", job("alpha", "1", "Sales Executive"), job("alpha", "2", "Java Lead")));
+		finished("alpha");
+		start(5, new FakeAgent("alpha", job("alpha", "2", "Java Lead")));
+		finished("alpha");
+
+		List<JobView> jobs = postings.findSeenSince(clock.instant().minus(Duration.ofHours(1)));
+
+		assertThat(jobs).extracting(JobView::title).containsExactly("Java Lead", "Sales Executive");
+		assertThat(jobs.getFirst().read()).isTrue();
+		assertThat(jobs.getFirst().applyHere()).isTrue();
+		// From the full description, also after the shorter list was seen again.
+		assertThat(jobs.getFirst().score()).isEqualTo(6);
+		assertThat(jobs.getFirst().reasons()).contains("+2 domain: Banking");
+		assertThat(jobs.getLast().read()).isFalse();
+		assertThat(jobs.getLast().applyHere()).isNull();
+	}
+
+	@Test
+	void aStoppedPortalDoesNotStopTheOthers() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha");
+		alpha.stopped = "The site asks whether you are a human.";
+		FakeAgent beta = new FakeAgent("beta");
+		beta.broken = true;
+		start(5, alpha, beta, new FakeAgent("gamma", job("gamma", "1", "Java Lead")));
+
+		assertThat(finished("alpha")).extracting(PortalRun::status, PortalRun::message)
+			.containsExactly(PortalRunStatus.STOPPED, "The site asks whether you are a human.");
+		assertThat(finished("beta").status()).isEqualTo(PortalRunStatus.FAILED);
+		assertThat(finished("gamma").status()).isEqualTo(PortalRunStatus.DONE);
+		assertThat(runs.findEvents(finished("alpha").id(), 0)).last()
+			.extracting(PortalRuns.Event::message)
+			.isEqualTo("The site asks whether you are a human.");
+	}
+
+	@Test
+	void severalUnreadablePagesAreAReasonToStop() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"), job("alpha", "2", "Java Lead"),
+				job("alpha", "3", "Java Lead"), job("alpha", "4", "Java Lead"));
+		alpha.unreadable = true;
+		start(10, alpha);
+
+		assertThat(finished("alpha").status()).isEqualTo(PortalRunStatus.STOPPED);
+		assertThat(alpha.read).hasSize(3);
+	}
+
+	@Test
+	void aPortalIsNeverSearchedTwiceAtOnce() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"));
+		alpha.gate = new CountDownLatch(1);
+		assertThat(start(5, alpha)).containsExactly("alpha");
+		assertThat(search.start()).isEmpty();
+
+		alpha.gate.countDown();
+		finished("alpha");
+		assertThat(search.start()).containsExactly("alpha");
+		finished("alpha");
+	}
+
+	@Test
+	void onlyKnownAndEnabledPortalsAreSearched() {
+		search = search(List.of(portal("alpha", true, 5), portal("beta", false, 5), portal("gamma", true, 5)),
+				new FakeAgent("alpha"), new FakeAgent("beta"));
+
+		assertThat(search.searchable()).extracting(PortalSettings::name).containsExactly("alpha");
+	}
+
+	@Test
+	void aSearchThatWasCutOffIsClosedAtTheNextStart() {
+		runs.start("alpha");
+		runs.closeAbandoned();
+
+		assertThat(runs.start("alpha")).isPresent();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "ck_portal_run_status, com.jobhuntagent.domain.PortalRunStatus",
+			"ck_portal_run_event_kind, com.jobhuntagent.domain.RunEventKind" })
+	void valuesInTheDatabaseMatchTheJavaEnums(String constraint, Class<? extends Enum<?>> type) {
+		String definition = jdbcClient.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name"
+				+ " AND connamespace = current_schema()::regnamespace").param("name", constraint).query(String.class).single();
+
+		assertThat(Pattern.compile("'([^']+)'").matcher(definition).results().map((MatchResult match) -> match.group(1)))
+			.containsExactlyInAnyOrderElementsOf(Arrays.stream(type.getEnumConstants()).map(Enum::name).toList());
+	}
+
+	private List<String> start(int maxJobsRead, FakeAgent... agents) {
+		search = search(Arrays.stream(agents).map(agent -> portal(agent.portal(), true, maxJobsRead)).toList(), agents);
+		return search.start();
+	}
+
+	private PortalSearch search(List<PortalSettings> portals, FakeAgent... agents) {
+		PortalBrowser browser = url -> Mockito.mock(PortalTab.class);
+		return new PortalSearch(List.of(agents), browser, runs, postings, scorer, scorer, portals, 2,
+				(min, max) -> pauses.incrementAndGet());
+	}
+
+	private PortalRun finished(String portal) throws InterruptedException {
+		Instant giveUp = Instant.now().plusSeconds(10);
+		while (Instant.now().isBefore(giveUp)) {
+			for (PortalRun run : runs.findLatest(clock.instant().minus(Duration.ofHours(1)))) {
+				if (run.portal().equals(portal) && run.status() != PortalRunStatus.RUNNING) {
+					return run;
+				}
+			}
+			Thread.sleep(20);
+		}
+		throw new AssertionError(portal + " did not finish");
+	}
+
+	private static PortalSettings portal(String name, boolean enabled, int maxJobsRead) {
+		return new PortalSettings(name, "https://" + name + ".example.com", enabled, List.of(ApplyMethod.QUICK),
+				List.of("first", "second"), 10, 1, 2, maxJobsRead, null, null);
+	}
+
+	private static FoundJob job(String portal, String id, String title) {
+		return new FoundJob(portal, id, "https://example.com/" + id, title, "Globex " + id, "Pune", null, "",
+				PosterType.UNKNOWN, null);
+	}
+
+	/** Has the same jobs for every search text. */
+	private static class FakeAgent implements PortalAgent {
+
+		private final String name;
+
+		private final List<FoundJob> jobs;
+
+		private final List<String> read = Collections.synchronizedList(new ArrayList<>());
+
+		private volatile CountDownLatch gate = new CountDownLatch(0);
+
+		private String stopped;
+
+		private boolean broken;
+
+		private boolean unreadable;
+
+		FakeAgent(String name, FoundJob... jobs) {
+			this.name = name;
+			this.jobs = List.of(jobs);
+		}
+
+		@Override
+		public String portal() {
+			return name;
+		}
+
+		@Override
+		public List<FoundJob> search(PortalTab tab, String portalUrl, String query)
+				throws PortalStoppedException, InterruptedException {
+			gate.await();
+			if (stopped != null) {
+				throw new PortalStoppedException(stopped);
+			}
+			if (broken) {
+				throw new IllegalStateException("broken");
+			}
+			return jobs;
+		}
+
+		@Override
+		public Optional<JobDetails> read(PortalTab tab, FoundJob job) {
+			read.add(job.externalId());
+			return unreadable ? Optional.empty()
+					: Optional.of(new JobDetails("Java in banking", true, ApplyMethod.QUICK));
+		}
+
+	}
+
+}

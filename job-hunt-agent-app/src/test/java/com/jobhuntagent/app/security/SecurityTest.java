@@ -86,7 +86,7 @@ class SecurityTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/run/today", "/run.html?id=7" })
+	@ValueSource(strings = { "/run/today", "/run.html?id=7", "/jobs.html" })
 	void viewerLeadsToGoogleAndBack(String page) throws Exception {
 		HttpSession session = mockMvc.perform(get(page))
 			.andExpect(status().isFound())

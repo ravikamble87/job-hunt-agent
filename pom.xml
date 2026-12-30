@@ -26,6 +26,8 @@
         <java.version>21</java.version>
         <spring-ai.version>2.0.1</spring-ai.version>
         <poi.version>6.0.1</poi.version>
+        <playwright.version>1.66.1</playwright.version>
+        <jsoup.version>1.24.1</jsoup.version>
     </properties>
 
     <dependencyManagement>
@@ -46,6 +48,16 @@
                 <groupId>org.apache.poi</groupId>
                 <artifactId>poi-ooxml</artifactId>
                 <version>${poi.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.microsoft.playwright</groupId>
+                <artifactId>playwright</artifactId>
+                <version>${playwright.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.jsoup</groupId>
+                <artifactId>jsoup</artifactId>
+                <version>${jsoup.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

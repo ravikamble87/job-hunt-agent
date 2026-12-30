@@ -37,13 +37,14 @@ class LlmLedger {
 
 	/**
 	 * Writes the row before the call, or nothing if the provider already had {@code dailyCap}
-	 * calls today; null means no cap. {@code stepNo} is null for work outside of the steps.
+	 * calls today; null means no cap. {@code runId} and {@code stepNo} are null for
+	 * work outside of them.
 	 */
-	OptionalLong start(long runId, Integer stepNo, LlmProvider provider, String model, LlmTask task, Integer dailyCap) {
+	OptionalLong start(Long runId, Integer stepNo, LlmProvider provider, String model, LlmTask task, Integer dailyCap) {
 		return transaction.execute(status -> insert(runId, stepNo, provider, model, task, dailyCap));
 	}
 
-	private OptionalLong insert(long runId, Integer stepNo, LlmProvider provider, String model, LlmTask task,
+	private OptionalLong insert(Long runId, Integer stepNo, LlmProvider provider, String model, LlmTask task,
 			Integer dailyCap) {
 		Instant now = clock.instant();
 		if (dailyCap != null) {
@@ -65,7 +66,7 @@ class LlmLedger {
 		return OptionalLong.of(jdbcClient.sql("""
 				INSERT INTO llm_cost_ledger (run_id, step_id, provider, model, task_type, outcome, input_tokens,
 				    output_tokens, cost_inr, created_at)
-				VALUES (:runId, (SELECT id FROM run_step WHERE run_id = :runId AND step_no = CAST(:stepNo AS smallint)),
+				VALUES (CAST(:runId AS bigint), (SELECT id FROM run_step WHERE run_id = CAST(:runId AS bigint) AND step_no = CAST(:stepNo AS smallint)),
 				    :provider, :model, :task, 'RUNNING', 0, 0, 0, :now)
 				RETURNING id
 				""")
