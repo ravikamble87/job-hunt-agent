@@ -6,6 +6,7 @@ import com.jobhuntagent.app.sweep.PortalApplier.LeftToUser;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class NaukriApplierContractTest extends PortalApplierContractTest {
 
@@ -56,6 +57,16 @@ class NaukriApplierContractTest extends PortalApplierContractTest {
 	void aJobOnTheCompanySiteIsLeftToTheUser() throws Exception {
 		assertThat(applier().prepare(new ScriptedTab("<button id='company-site-button'>Apply</button>"), URL))
 			.isInstanceOf(LeftToUser.class);
+	}
+
+	@Test
+	void aJobWithAnUnknownButtonStopsItAndThePageIsKept() {
+		ScriptedTab tab = new ScriptedTab("<script type='application/ld+json'>{}</script><button id='new-button'>Apply</button>");
+
+		assertThatExceptionOfType(PortalStoppedException.class).isThrownBy(() -> applier().prepare(tab, URL))
+			.withMessageContaining("Nothing was sent");
+		assertThat(tab.kept).isTrue();
+		assertThat(tab.actions).isEmpty();
 	}
 
 	@Test

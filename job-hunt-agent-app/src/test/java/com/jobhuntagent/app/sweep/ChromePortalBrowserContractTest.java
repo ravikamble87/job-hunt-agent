@@ -52,6 +52,15 @@ class ChromePortalBrowserContractTest extends PortalBrowserContractTest {
 	}
 
 	@Test
+	void aPageThatWasNotUnderstoodIsKeptInTheProfile() throws Exception {
+		try (ApplyTab tab = browser.openTabToApply("https://portal.example.com")) {
+			tab.keepPage();
+		}
+
+		assertThat(profile.resolve(ChromePortalBrowser.KEPT_PAGE)).content().contains("<html>");
+	}
+
+	@Test
 	void theProfileIsKeptOutOfGit() throws Exception {
 		browser.openTab("https://portal.example.com").close();
 

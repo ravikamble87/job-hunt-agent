@@ -87,8 +87,16 @@ class NaukriApplier implements PortalApplier {
 		if (page.selectFirst("#company-site-button") != null) {
 			return new LeftToUser("One applies on the website of the company.");
 		}
-		return (page.select(APPLY).size() == 1) ? new Ready()
-				: new LeftToUser("I found no button to apply. Perhaps the job is closed.");
+		if (page.select(APPLY).size() == 1) {
+			return new Ready();
+		}
+		if (page.selectFirst(NaukriAgent.JOB_DATA) == null) {
+			return new LeftToUser("The job is not there any more.");
+		}
+		// The next job would most likely look the same, so it is better to stop than to visit them all.
+		tab.keepPage();
+		throw new PortalStoppedException("I see the job, but no button to apply that I know. I kept the page, so that this "
+				+ "can be repaired. Nothing was sent. If the job is closed, take its tick away.");
 	}
 
 	@Override
