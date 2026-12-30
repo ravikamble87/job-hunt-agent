@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import com.jobhuntagent.domain.JobDecision;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -80,7 +81,8 @@ class JobPostings {
 	List<JobView> findSeenSince(Instant since) {
 		return jdbcClient.sql("""
 				SELECT p.id, p.portal, p.url, p.title, p.company, p.location, p.experience, p.poster_type, p.apply_here,
-				    p.details_read_at IS NOT NULL AS read, p.score, p.score_reasons, p.scored_by, c.portal AS claimed_on
+				    p.details_read_at IS NOT NULL AS read, p.score, p.score_reasons, p.scored_by, c.portal AS claimed_on,
+				    p.decision
 				FROM job_posting p LEFT JOIN application_claim c ON c.fingerprint = p.fingerprint
 				WHERE p.last_seen_at >= :since ORDER BY p.score DESC NULLS LAST, read DESC, p.id DESC LIMIT 500
 				""")
@@ -89,8 +91,17 @@ class JobPostings {
 					rs.getString("title"), rs.getString("company"), rs.getString("location"), rs.getString("experience"),
 					rs.getString("poster_type"), (Boolean) rs.getObject("apply_here"), rs.getBoolean("read"),
 					rs.getObject("score", Integer.class), reasons(rs.getString("score_reasons")),
-					rs.getString("scored_by"), rs.getString("claimed_on")))
+					rs.getString("scored_by"), rs.getString("claimed_on"),
+					(rs.getString("decision") != null) ? JobDecision.valueOf(rs.getString("decision")) : null))
 			.list();
+	}
+
+	/** Null takes the decision back. Returns false if there is no such job. */
+	boolean decide(long id, JobDecision decision) {
+		return jdbcClient.sql("UPDATE job_posting SET decision = :decision WHERE id = :id")
+			.param("id", id)
+			.param("decision", (decision != null) ? decision.name() : null)
+			.update() == 1;
 	}
 
 	private List<String> reasons(String json) {

@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -29,7 +30,7 @@ class PortalRuns {
 
 	/** The numbers are counted up while the run is going on. */
 	record PortalRun(long id, String portal, PortalRunStatus status, String message, int jobsFound, int jobsNew,
-			int jobsRead, Instant startedAt, Instant finishedAt) {
+			int jobsRead, int jobsToRead, String activity, Instant activityUntil, Instant startedAt, Instant finishedAt) {
 	}
 
 	record Event(long id, Instant at, RunEventKind kind, String message, JsonNode detail) {
@@ -63,9 +64,26 @@ class PortalRuns {
 				""").param("id", id).param("found", found).param("new", isNew).param("read", read).update();
 	}
 
+	void planToRead(long id, int jobs) {
+		jdbcClient.sql("UPDATE portal_run SET jobs_to_read = :jobs WHERE id = :id").param("id", id).param("jobs", jobs).update();
+	}
+
+	/** What is happening right now. {@code until} is null unless the end is known. */
+	void activity(long id, String activity, Instant until) {
+		jdbcClient.sql("UPDATE portal_run SET activity = :activity, activity_until = :until WHERE id = :id")
+			.param("id", id)
+			.param("activity", activity)
+			.param("until", (until != null) ? until.atOffset(ZoneOffset.UTC) : null, Types.TIMESTAMP_WITH_TIMEZONE)
+			.update();
+	}
+
 	void finish(long id, PortalRunStatus status, String message) {
 		jdbcClient
-			.sql("UPDATE portal_run SET status = :status, message = :message, finished_at = :now WHERE id = :id AND status = 'RUNNING'")
+			.sql("""
+					UPDATE portal_run SET status = :status, message = :message, finished_at = :now, activity = NULL,
+					    activity_until = NULL
+					WHERE id = :id AND status = 'RUNNING'
+					""")
 			.param("id", id)
 			.param("status", status.name())
 			.param("message", message)
@@ -77,7 +95,8 @@ class PortalRuns {
 	@EventListener(ApplicationReadyEvent.class)
 	void closeAbandoned() {
 		jdbcClient.sql("""
-				UPDATE portal_run SET status = 'FAILED', message = 'The app was closed during the search.', finished_at = :now
+				UPDATE portal_run SET status = 'FAILED', message = 'The app was closed during the search.', finished_at = :now,
+				    activity = NULL, activity_until = NULL
 				WHERE status = 'RUNNING'
 				""").param("now", now()).update();
 	}
@@ -85,7 +104,8 @@ class PortalRuns {
 	/** The latest run of each portal since {@code since}. */
 	List<PortalRun> findLatest(Instant since) {
 		return jdbcClient.sql("""
-				SELECT DISTINCT ON (portal) id, portal, status, message, jobs_found, jobs_new, jobs_read, started_at, finished_at
+				SELECT DISTINCT ON (portal) id, portal, status, message, jobs_found, jobs_new, jobs_read,
+				    jobs_to_read, activity, activity_until, started_at, finished_at
 				FROM portal_run WHERE started_at >= :since ORDER BY portal, id DESC
 				""").param("since", since.atOffset(ZoneOffset.UTC)).query(PortalRun.class).list();
 	}

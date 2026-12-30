@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -17,8 +18,10 @@ import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.ApplyMethod;
+import com.jobhuntagent.domain.JobDecision;
 import com.jobhuntagent.domain.PortalRunStatus;
 import com.jobhuntagent.domain.PosterType;
+import com.jobhuntagent.domain.ScoredBy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,12 @@ class PortalSearchTest {
 	private final RuleJobScorer scorer = new RuleJobScorer(JobScorerContractTest.SETTINGS, JobScorerContractTest.SKILLS);
 
 	private final AtomicInteger pauses = new AtomicInteger();
+
+	private PortalSearch.Pause pause = length -> {
+	};
+
+	/** In place of the model. */
+	private JobScorer slowScorer = scorer;
 
 	private PortalSearch search;
 
@@ -137,6 +146,102 @@ class PortalSearchTest {
 	}
 
 	@Test
+	void onlyTheTwoBestJobsOfACompanyAreOpened() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha", jobAt("Globex", "1", "Java Lead"), jobAt("Globex", "2", "Java Banking Lead"),
+				jobAt("GLOBEX", "3", "Java Lead for Kafka"), jobAt("Initech", "4", "Java Lead"));
+		start(10, alpha);
+		finished("alpha");
+		assertThat(alpha.read).containsExactly("2", "3", "4");
+
+		// Those opened earlier count as well.
+		search.start();
+		finished("alpha");
+		assertThat(alpha.read).hasSize(3);
+	}
+
+	@Test
+	void theNextPageDoesNotWaitForTheModel() throws Exception {
+		CountDownLatch secondPageOpened = new CountDownLatch(1);
+		slowScorer = (job, events) -> {
+			assertThat(secondPageOpened.await(5, TimeUnit.SECONDS)).isTrue();
+			return new JobScore(9, List.of("From the model"), ScoredBy.MODEL);
+		};
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"), job("alpha", "2", "Java Lead"));
+		alpha.onRead = () -> {
+			if (alpha.read.size() == 2) {
+				secondPageOpened.countDown();
+			}
+		};
+		start(5, alpha);
+
+		assertThat(finished("alpha").status()).isEqualTo(PortalRunStatus.DONE);
+		assertThat(postings.findSeenSince(clock.instant().minus(Duration.ofHours(1)))).extracting(JobView::score)
+			.containsExactly(9, 9);
+	}
+
+	@Test
+	void thePageCanTellHowLongAPauseTakes() throws Exception {
+		CountDownLatch pausing = new CountDownLatch(1);
+		CountDownLatch goOn = new CountDownLatch(1);
+		pause = length -> {
+			if (pauses.get() == 2) {
+				pausing.countDown();
+				goOn.await();
+			}
+		};
+		start(5, new FakeAgent("alpha", job("alpha", "1", "Java Lead")));
+		assertThat(pausing.await(5, TimeUnit.SECONDS)).isTrue();
+
+		PortalRun run = runs.findLatest(clock.instant().minus(Duration.ofHours(1))).getFirst();
+		assertThat(run).extracting(PortalRun::jobsToRead, PortalRun::jobsRead).containsExactly(1, 0);
+		assertThat(run.activity()).startsWith("Waiting before the next page");
+		assertThat(run.activityUntil()).isAfter(run.startedAt());
+
+		goOn.countDown();
+		assertThat(finished("alpha")).extracting(PortalRun::activity, PortalRun::activityUntil).containsOnlyNulls();
+	}
+
+	@Test
+	void theUserCanStopASearch() throws Exception {
+		CountDownLatch pausing = new CountDownLatch(1);
+		pause = length -> {
+			if (pauses.get() == 3) {
+				pausing.countDown();
+				new CountDownLatch(1).await();
+			}
+		};
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"), job("alpha", "2", "Java Lead"));
+		start(5, alpha);
+		assertThat(pausing.await(5, TimeUnit.SECONDS)).isTrue();
+
+		search.stopAll();
+
+		assertThat(finished("alpha")).extracting(PortalRun::status, PortalRun::message, PortalRun::jobsRead)
+			.containsExactly(PortalRunStatus.STOPPED, "You stopped the search.", 1);
+		pause = length -> {
+		};
+		assertThat(search.start()).containsExactly("alpha");
+		assertThat(finished("alpha").status()).isEqualTo(PortalRunStatus.DONE);
+	}
+
+	@Test
+	void aDecisionSurvivesTheNextSearch() throws Exception {
+		start(5, new FakeAgent("alpha", job("alpha", "1", "Java Lead")));
+		finished("alpha");
+		Instant hourAgo = clock.instant().minus(Duration.ofHours(1));
+		long id = postings.findSeenSince(hourAgo).getFirst().id();
+
+		assertThat(postings.decide(id, JobDecision.CHOSEN)).isTrue();
+		search.start();
+		finished("alpha");
+		assertThat(postings.findSeenSince(hourAgo).getFirst().decision()).isEqualTo(JobDecision.CHOSEN);
+
+		postings.decide(id, null);
+		assertThat(postings.findSeenSince(hourAgo).getFirst().decision()).isNull();
+		assertThat(postings.decide(-1, JobDecision.CHOSEN)).isFalse();
+	}
+
+	@Test
 	void aPortalIsNeverSearchedTwiceAtOnce() throws Exception {
 		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"));
 		alpha.gate = new CountDownLatch(1);
@@ -167,6 +272,7 @@ class PortalSearchTest {
 
 	@ParameterizedTest
 	@CsvSource({ "ck_portal_run_status, com.jobhuntagent.domain.PortalRunStatus",
+			"ck_job_posting_decision, com.jobhuntagent.domain.JobDecision",
 			"ck_portal_run_event_kind, com.jobhuntagent.domain.RunEventKind" })
 	void valuesInTheDatabaseMatchTheJavaEnums(String constraint, Class<? extends Enum<?>> type) {
 		String definition = jdbcClient.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name"
@@ -183,8 +289,11 @@ class PortalSearchTest {
 
 	private PortalSearch search(List<PortalSettings> portals, FakeAgent... agents) {
 		PortalBrowser browser = url -> Mockito.mock(PortalTab.class);
-		return new PortalSearch(List.of(agents), browser, runs, postings, scorer, scorer, portals, 2,
-				(min, max) -> pauses.incrementAndGet());
+		return new PortalSearch(List.of(agents), browser, runs, postings, scorer, slowScorer, portals, 2,
+				clock, length -> {
+					pauses.incrementAndGet();
+					pause.sleep(length);
+				});
 	}
 
 	private PortalRun finished(String portal) throws InterruptedException {
@@ -210,6 +319,11 @@ class PortalSearchTest {
 				PosterType.UNKNOWN, null);
 	}
 
+	private static FoundJob jobAt(String company, String id, String title) {
+		return new FoundJob("alpha", id, "https://example.com/" + id, title, company, "Pune", null, "",
+				PosterType.UNKNOWN, null);
+	}
+
 	/** Has the same jobs for every search text. */
 	private static class FakeAgent implements PortalAgent {
 
@@ -220,6 +334,9 @@ class PortalSearchTest {
 		private final List<String> read = Collections.synchronizedList(new ArrayList<>());
 
 		private volatile CountDownLatch gate = new CountDownLatch(0);
+
+		private Runnable onRead = () -> {
+		};
 
 		private String stopped;
 
@@ -253,6 +370,7 @@ class PortalSearchTest {
 		@Override
 		public Optional<JobDetails> read(PortalTab tab, FoundJob job) {
 			read.add(job.externalId());
+			onRead.run();
 			return unreadable ? Optional.empty()
 					: Optional.of(new JobDetails("Java in banking", true, ApplyMethod.QUICK));
 		}

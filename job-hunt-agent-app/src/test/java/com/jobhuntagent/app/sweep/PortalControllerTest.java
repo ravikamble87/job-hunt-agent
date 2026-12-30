@@ -1,13 +1,19 @@
 package com.jobhuntagent.app.sweep;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 
+import com.jobhuntagent.app.settings.JobHuntSettings;
+import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
+import com.jobhuntagent.domain.ApplyMethod;
+import com.jobhuntagent.domain.JobDecision;
 import com.jobhuntagent.domain.PortalRunStatus;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -19,6 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,6 +51,9 @@ class PortalControllerTest {
 	@MockitoBean
 	private JobPostings postings;
 
+	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
+	private JobHuntSettings settings;
+
 	@Autowired
 	PortalControllerTest(MockMvc mockMvc) {
 		this.mockMvc = mockMvc;
@@ -68,14 +78,47 @@ class PortalControllerTest {
 	@Test
 	void todayStartsAtMidnightInIndia() throws Exception {
 		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(
-				new PortalRun(3, "alpha", PortalRunStatus.STOPPED, "Please sign in.", 5, 4, 0, MIDNIGHT, MIDNIGHT)));
+				new PortalRun(3, "alpha", PortalRunStatus.STOPPED, "Please sign in.", 5, 4, 0, 0, null, null, MIDNIGHT, MIDNIGHT)));
 		given(postings.findSeenSince(MIDNIGHT)).willReturn(List.of(new JobView(1, "alpha", "https://example.com/1", "Java Lead",
-				"Globex", "Pune", null, "UNKNOWN", null, false, 7, List.of("+3 level: Lead"), "RULES", null)));
+				"Globex", "Pune", null, "UNKNOWN", null, false, 7, List.of("+3 level: Lead"), "RULES", null, null)));
 
 		mockMvc.perform(get("/api/portals/today"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.runs[0].status").value("STOPPED"))
 			.andExpect(jsonPath("$.jobs[0].score").value(7));
+	}
+
+	@Test
+	void earlierDaysAndTheTimeLeft() throws Exception {
+		given(search.searchable()).willReturn(List.of(new PortalSettings("alpha", "https://alpha.example.com", true,
+				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null, null)));
+		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new PortalRun(3, "alpha", PortalRunStatus.RUNNING, null, 30, 30,
+				4, 10, "Reading.", null, MIDNIGHT, null)));
+
+		mockMvc.perform(get("/api/portals/today?days=7"))
+			.andExpect(status().isOk())
+			// Six pages of one minute each.
+			.andExpect(jsonPath("$.minutesLeft").value(6));
+
+		verify(postings).findSeenSince(MIDNIGHT.minus(Duration.ofDays(6)));
+	}
+
+	@Test
+	void remembersWhatTheUserDecided() throws Exception {
+		given(postings.decide(5, JobDecision.CHOSEN)).willReturn(true);
+		given(postings.decide(5, null)).willReturn(true);
+
+		mockMvc.perform(post("/api/portals/jobs/5/decision?decision=CHOSEN").with(csrf())).andExpect(status().isNoContent());
+		mockMvc.perform(post("/api/portals/jobs/5/decision").with(csrf())).andExpect(status().isNoContent());
+		mockMvc.perform(post("/api/portals/jobs/6/decision?decision=CHOSEN").with(csrf())).andExpect(status().isNotFound());
+		mockMvc.perform(post("/api/portals/jobs/5/decision?decision=MAYBE").with(csrf())).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void stopsTheSearch() throws Exception {
+		mockMvc.perform(post("/api/portals/stop").with(csrf())).andExpect(status().isAccepted());
+
+		verify(search).stopAll();
 	}
 
 	@TestConfiguration

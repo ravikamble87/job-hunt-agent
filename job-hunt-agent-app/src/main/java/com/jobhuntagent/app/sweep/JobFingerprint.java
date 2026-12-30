@@ -37,7 +37,8 @@ record JobFingerprint(String value) {
 		return new JobFingerprint(company(company) + "|" + title(title) + "|" + city(location));
 	}
 
-	private static String company(String company) {
+	/** Also used alone, to recognize two jobs of one company. */
+	static String company(String company) {
 		// Brackets hold a department or a former name; without anything else they are the name.
 		List<String> words = words(withoutBrackets(company));
 		if (words.isEmpty()) {
