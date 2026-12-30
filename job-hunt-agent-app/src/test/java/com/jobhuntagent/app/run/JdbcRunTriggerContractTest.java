@@ -1,6 +1,7 @@
 package com.jobhuntagent.app.run;
 
 import java.time.Clock;
+import java.time.Duration;
 
 import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.domain.RunStatus;
@@ -30,7 +31,7 @@ class JdbcRunTriggerContractTest extends RunTriggerContractTest {
 
 	@Override
 	protected RunTrigger createTrigger(Clock clock) {
-		return new JdbcRunTrigger(jdbcClient, clock, new RunProperties(MAX_DURATION));
+		return new JdbcRunTrigger(jdbcClient, clock, new RunProperties(MAX_DURATION, Duration.ZERO));
 	}
 
 	@Override

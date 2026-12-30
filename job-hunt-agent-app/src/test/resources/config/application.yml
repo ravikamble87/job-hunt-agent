@@ -16,3 +16,5 @@ app:
   profile:
     # Relative to the module folder.
     config-dir: ../config-samples
+  run:
+    placeholder-pause: 0s

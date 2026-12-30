@@ -13,6 +13,9 @@ Full runs all eight steps; ActiveOnly checks only processes that are already act
 .PARAMETER TriggerType
 Only MANUAL resumes an unfinished run. LOGON and SCHEDULE are for Task Scheduler, later.
 
+.PARAMETER NoBrowser
+Does not open the run viewer in the default browser.
+
 .EXAMPLE
 .\scripts\run-daily.ps1
 
@@ -31,7 +34,9 @@ param(
     [ValidateRange(10, 1800)]
     [int] $TimeoutSeconds = 180,
 
-    [string] $EnvFile
+    [string] $EnvFile,
+
+    [switch] $NoBrowser
 )
 
 $ErrorActionPreference = 'Stop'
@@ -147,7 +152,17 @@ try {
         Write-Log "Nothing started: run $($run.runId) for $($run.runDate) already exists."
     }
     # Not 127.0.0.1: Google only accepts the host name in the registered redirect URI.
-    Write-Log "See the result at http://localhost:$port/"
+    $viewerUrl = "http://localhost:$port/run/today"
+    Write-Log "Watch the run at $viewerUrl"
+    if (-not $NoBrowser) {
+        try {
+            Start-Process $viewerUrl
+        }
+        catch {
+            # The run itself is fine, and the address is printed above.
+            Write-Log "Could not open the browser: $($_.Exception.Message)"
+        }
+    }
     exit 0
 }
 catch {

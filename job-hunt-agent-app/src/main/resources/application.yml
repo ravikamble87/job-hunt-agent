@@ -44,3 +44,5 @@ app:
     config-dir: ${PROFILE_CONFIG_DIR:}
   run:
     max-duration: 30m
+    # Only the practice steps wait, so that the run viewer has something to show live.
+    placeholder-pause: 1s

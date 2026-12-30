@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: it proposes, the user decides.** The agent never applies, sends, connects or replies on its own; every outward action is a draft awaiting approval.
 
-Status: Phase 1 is done, Phase 2 (GenAI) has not started. Working: tracker import, candidate profile, run lifecycle with resume, read endpoints, Google login. The eight run steps are placeholders, and no Spring AI dependency is used yet (only its BOM is imported). The README also describes planned features; check the code before assuming one exists. Progress and agreed decisions: `docs/phase-1-progress.md`.
+Status: Phase 1 is done, Phase 2 (GenAI) has started with the run viewer. Working: tracker import, candidate profile, run lifecycle with resume, live run viewer, read endpoints, Google login. The eight run steps are placeholders, and no Spring AI dependency is used yet (only its BOM is imported). The README also describes planned features; check the code before assuming one exists. Progress and agreed decisions: `docs/phase-2-progress.md` and `docs/phase-1-progress.md`.
 
 ## Commands
 
@@ -52,11 +52,12 @@ The V1 schema encodes most of the intended design:
 - `action_item`: proposed actions with their drafts. They outlive the run that created them (`ON DELETE SET NULL`), whereas run steps cascade.
 - `llm_cost_ledger` and `budget`: every LLM call is meant to go through a single gateway that writes a ledger row and enforces the budget (alert at `alert_pct`, refuse calls at 100% when `hard_stop`). Costs are in INR.
 
-The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step.
+The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`.
 
 Packages in the app module:
 
 - `run`: `RunTrigger` claims or resumes the day; `DailyRunOrchestrator` executes the `Step` beans in `DailyStep` order on virtual threads. The first failure or the 30-minute deadline ends the run. Every write checks that the attempt still owns the run. A real step replaces its bean in `PlaceholderStepsConfig`.
+- `run`, viewer: steps tell their story through `StepContext` (`say`, `detail`, ...), in words a child understands; `RunEventJournal` stores it and `RunEventStreams` sends it to `static/run.html`. The texts of the steps are in `DailyStep`. The future LLM gateway must emit `PROMPT` and `MODEL_REPLY` (see the Javadoc of `RunEvents`).
 - `tracker`: Excel import. A dry run does the real writes and rolls them back. Unclear cells are reported, never guessed.
 - `profile`: the two YAML files, read and validated at startup; invalid files stop the app.
 - `company`: read side of the companies.
@@ -64,7 +65,7 @@ Packages in the app module:
 
 ## Conventions
 
-- **Enum values live in two places.** Enum-like columns are `varchar` + `CHECK`, mirroring the Java enums in the domain module. Changing an enum such as `RunStatus` (used by both `daily_run` and `run_step`) or `ActionStatus` needs a new Flyway migration that updates the `CHECK` constraints.
+- **Enum values live in two places.** Enum-like columns are `varchar` + `CHECK`, mirroring the Java enums in the domain module. Changing an enum such as `RunStatus` (used by both `daily_run` and `run_step`), `RunEventKind` or `ActionStatus` needs a new Flyway migration that updates the `CHECK` constraints.
 - **The JVM runs in UTC everywhere.** Instants are `timestamptz`, converted to IST only for display. On Windows the JVM otherwise reports `Asia/Calcutta`, which PostgreSQL rejects (`invalid value for parameter "TimeZone"`). Surefire and the Dockerfile already set the flag; IDE and manual runs must set it themselves.
 - **SQL style:** `bigint` identity keys and explicitly named constraints and indexes (`pk_`, `fk_`, `uq_`, `ck_`, `ix_`).
 - **New Maven modules** must also be added to the Dockerfile, which copies each module's `pom.xml` and `src/` individually.

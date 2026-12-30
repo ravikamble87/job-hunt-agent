@@ -24,4 +24,9 @@ public interface Step {
 		return Map.of("runDate", context.runDate(), "mode", context.mode());
 	}
 
+	/** True for a stand-in, so that the viewer can say that this is only practice. */
+	default boolean placeholder() {
+		return false;
+	}
+
 }

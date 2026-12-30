@@ -21,12 +21,16 @@ public class StepContext {
 
 	private final JsonMapper jsonMapper;
 
-	StepContext(long runId, LocalDate runDate, RunMode mode, Map<Integer, String> outputs, JsonMapper jsonMapper) {
+	private final RunEvents events;
+
+	StepContext(long runId, LocalDate runDate, RunMode mode, Map<Integer, String> outputs, JsonMapper jsonMapper,
+			RunEvents events) {
 		this.runId = runId;
 		this.runDate = runDate;
 		this.mode = mode;
 		this.outputs = Map.copyOf(outputs);
 		this.jsonMapper = jsonMapper;
+		this.events = events;
 	}
 
 	public long runId() {
@@ -48,6 +52,29 @@ public class StepContext {
 	 */
 	public <T> Optional<T> output(DailyStep step, Class<T> type) {
 		return Optional.ofNullable(outputs.get(step.number())).map(json -> jsonMapper.readValue(json, type));
+	}
+
+	/** Tells the user in one plain sentence what is happening. */
+	public void say(String message) {
+		events.say(message);
+	}
+
+	/** Like {@link #say}, with details the user can open. */
+	public void detail(String message, Object detail) {
+		events.detail(message, detail);
+	}
+
+	public void toolCall(String message, String tool, Object input, Object output) {
+		events.toolCall(message, tool, input, output);
+	}
+
+	public void check(String message, boolean passed, Object detail) {
+		events.check(message, passed, detail);
+	}
+
+	/** All kinds of events, for the LLM gateway; a step uses the methods above. */
+	public RunEvents events() {
+		return events;
 	}
 
 }

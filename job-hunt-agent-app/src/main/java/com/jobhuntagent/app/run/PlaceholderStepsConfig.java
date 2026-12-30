@@ -9,44 +9,54 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class PlaceholderStepsConfig {
 
+	private final RunProperties properties;
+
+	PlaceholderStepsConfig(RunProperties properties) {
+		this.properties = properties;
+	}
+
 	@Bean
 	Step connectionsStep() {
-		return new PlaceholderStep(DailyStep.CONNECTIONS);
+		return placeholder(DailyStep.CONNECTIONS);
 	}
 
 	@Bean
 	Step statusCheckStep() {
-		return new PlaceholderStep(DailyStep.STATUS_CHECK);
+		return placeholder(DailyStep.STATUS_CHECK);
 	}
 
 	@Bean
 	Step activeProcessesStep() {
-		return new PlaceholderStep(DailyStep.ACTIVE_PROCESSES);
+		return placeholder(DailyStep.ACTIVE_PROCESSES);
 	}
 
 	@Bean
 	Step acceleratorsStep() {
-		return new PlaceholderStep(DailyStep.ACCELERATORS_1_AND_9);
+		return placeholder(DailyStep.ACCELERATORS_1_AND_9);
 	}
 
 	@Bean
 	Step deepResearchStep() {
-		return new PlaceholderStep(DailyStep.DEEP_RESEARCH);
+		return placeholder(DailyStep.DEEP_RESEARCH);
 	}
 
 	@Bean
 	Step contactsStep() {
-		return new PlaceholderStep(DailyStep.CONTACTS);
+		return placeholder(DailyStep.CONTACTS);
 	}
 
 	@Bean
 	Step dedupeStep() {
-		return new PlaceholderStep(DailyStep.DEDUPE);
+		return placeholder(DailyStep.DEDUPE);
 	}
 
 	@Bean
 	Step nextStepsStep() {
-		return new PlaceholderStep(DailyStep.NEXT_STEPS);
+		return placeholder(DailyStep.NEXT_STEPS);
+	}
+
+	private Step placeholder(DailyStep definition) {
+		return new PlaceholderStep(definition, properties.placeholderPause());
 	}
 
 }

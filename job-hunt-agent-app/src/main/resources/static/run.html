@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Today's run - Job Hunt Agent</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #ffffff; --text: #16181d; --quiet: #4a5060; --box: #f1f3f7; --line: #868d9d;
+      --working: #0b4fc4; --good: #11662d; --bad: #b3131c; --practice: #fff0b8; --practice-text: #3d2f00;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #14161b; --text: #f3f4f7; --quiet: #bcc2cf; --box: #22262e; --line: #7d8494;
+        --working: #8db8ff; --good: #7fdc9a; --bad: #ff9d9d; --practice: #4a3b00; --practice-text: #fff0b8;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    /* As high as the window, so that the timeline takes what is left and its newest line is in view. */
+    body { display: flex; flex-direction: column; height: 100vh; margin: 0 auto; max-width: 76rem;
+      padding: .8rem 1rem; font: 1.15rem/1.45 system-ui, sans-serif;
+      background: var(--page); color: var(--text); }
+    main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    a { color: var(--working); }
+    :focus-visible { outline: 3px solid var(--working); outline-offset: 2px; }
+    button { font: inherit; font-size: 1rem; padding: .3rem .8rem; color: var(--text); background: var(--page);
+      border: 2px solid var(--line); border-radius: .5rem; cursor: pointer; }
+
+    .banner { margin: 0 0 .6rem; padding: .3rem 1rem; border-radius: .6rem; font-weight: 700;
+      background: var(--practice); color: var(--practice-text); }
+    .top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; }
+    h1 { flex: 1 1 24rem; margin: 0; font-size: clamp(1.6rem, 3.2vw, 2.2rem); line-height: 1.2; }
+    h2 { margin: .2rem 0; font-size: 1.2rem; }
+    #status { padding: .3rem 1rem; border: 3px solid currentColor; border-radius: 2rem; font-weight: 700; }
+    #note { margin: .5rem 0 0; font-weight: 700; }
+
+    #steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .5rem;
+      margin: .7rem 0; padding: 0; list-style: none; }
+    #steps li { padding: .4rem .8rem; border: 2px solid var(--line); border-radius: .7rem; background: var(--box); }
+    #steps .name { display: block; font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
+    #steps .state { display: block; font-weight: 700; color: var(--quiet); }
+    #steps summary { font-size: 1rem; }
+    #steps details p { margin: .3rem 0 0; font-size: 1rem; }
+    #steps li.working { border: 4px solid var(--working); padding: calc(.4rem - 2px) calc(.8rem - 2px); }
+    #steps .working .state, #status.working { color: var(--working); }
+    #steps .done .state, #status.done { color: var(--good); }
+    #steps .problem .state, #status.problem { color: var(--bad); }
+    summary { cursor: pointer; color: var(--working); }
+
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.5rem; margin-bottom: .3rem; }
+    .bar span { flex: 1; color: var(--quiet); font-size: 1rem; }
+    .bar label { cursor: pointer; }
+    .bar input { width: 1.3rem; height: 1.3rem; vertical-align: -.2rem; }
+    #timeline { flex: 1 0 12rem; height: 0; overflow-y: auto; margin: 0; padding: .5rem 1rem; list-style: none;
+      border: 2px solid var(--line); border-radius: .7rem; }
+    #timeline > li { display: grid; grid-template-columns: 6rem 1fr; gap: 0 .8rem; padding: .35rem 0; }
+    #timeline time { color: var(--quiet); font-size: 1rem; line-height: 1.8rem; font-variant-numeric: tabular-nums; }
+    #timeline .content { min-width: 0; }
+    #timeline .STEP_STARTED .message, #timeline .RUN_STARTED .message, #timeline .RUN_FINISHED .message { font-weight: 700; }
+    #timeline .STEP_STARTED { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+    #timeline .PROBLEM .message { font-weight: 700; color: var(--bad); }
+    #timeline summary { font-size: 1rem; }
+    .field { margin: .4rem 0; font-size: 1rem; }
+    .field strong { display: block; }
+    pre { margin: .2rem 0; padding: .6rem .8rem; border-radius: .5rem; background: var(--box);
+      font: .95rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 36rem) {
+      body { height: auto; }
+      #timeline { flex: none; height: 70vh; }
+      #timeline > li { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <p id="banner" class="banner" hidden></p>
+  <main>
+    <div class="top">
+      <h1 id="sentence" aria-live="polite">Opening today's run...</h1>
+      <span id="status">Waiting</span>
+    </div>
+    <p id="note" role="status" hidden></p>
+    <ol id="steps" aria-label="The steps of the run"></ol>
+    <div class="bar">
+      <h2 id="story">What is happening</h2>
+      <span>Indian time</span>
+      <a href="/">Start page</a>
+      <label><input type="checkbox" id="verbose"> Show everything</label>
+    </div>
+    <!-- Focusable, so that it can be scrolled with the keyboard. -->
+    <ol id="timeline" tabindex="0" aria-labelledby="story"></ol>
+  </main>
+
+  <!-- The step names and explanations come from the server (DailyStep.java), not from this file. -->
+  <script>
+    'use strict';
+
+    const LONG_TEXT = 1200;
+    const VERBOSE_KEY = 'run-viewer.show-everything';
+    const STEP_STATES = { waiting: '○ Waiting', working: '▶ Working', done: '✔ Done', skipped: '– Skipped',
+      problem: '✖ Problem', partial: '✔ Done, but something was missing' };
+    const RUN_STATES = { RUNNING: ['Running', 'working'], SUCCEEDED: ['Done', 'done'],
+      PARTIAL: ['Done, but something was missing', 'done'], FAILED: ['Stopped with a problem', 'problem'] };
+    const LABELS = { input: 'What went in', output: 'What came out', prompt: 'The exact words sent to the AI',
+      reply: 'What the AI answered', model: 'AI model', inputTokens: 'Tokens sent', outputTokens: 'Tokens received',
+      costInr: 'Cost in rupees', durationMs: 'Time taken', tool: 'Tool', passed: 'Passed', checked: 'What was checked',
+      status: 'Result', reason: 'Reason', mode: 'Mode', resumed: 'Continued from before',
+      skippedSteps: 'Steps left out', placeholderSteps: 'Steps that are only practice' };
+    const FIELD_ORDER = Object.keys(LABELS);
+
+    const byId = id => document.getElementById(id);
+    const timeline = byId('timeline');
+    const verbose = byId('verbose');
+    const clock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit',
+      second: '2-digit' });
+
+    const runId = new URLSearchParams(location.search).get('id');
+    const cards = new Map(); // step number -> { item, state, value }
+    let lastSeq = 0;
+    let sentence = null;
+    let renderPlanned = false;
+
+    /** The only way this page creates elements. Text is always set as text, so data can never run as HTML. */
+    function element(tag, text, className) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (className) node.className = className;
+      return node;
+    }
+
+    // Storage can be blocked by the browser; the page then works without remembering the choice.
+    function readVerbose() {
+      try { return localStorage.getItem(VERBOSE_KEY) === 'true'; } catch { return false; }
+    }
+
+    function storeVerbose(value) {
+      try { localStorage.setItem(VERBOSE_KEY, String(value)); } catch { /* not remembered */ }
+    }
+
+    function showNote(text) {
+      byId('note').hidden = !text;
+      byId('note').textContent = text || '';
+    }
+
+    function showSentence(text) {
+      sentence = text;
+      planRender();
+    }
+
+    /** Screen readers hear only the newest sentence, not all of those replayed after a reload. */
+    function planRender() {
+      if (renderPlanned) return;
+      renderPlanned = true;
+      setTimeout(() => {
+        renderPlanned = false;
+        if (byId('sentence').textContent !== sentence) byId('sentence').textContent = sentence;
+      }, 50);
+    }
+
+    function showRunStatus(status) {
+      const [text, className] = RUN_STATES[status] || [status, ''];
+      byId('status').textContent = text;
+      byId('status').className = className;
+    }
+
+    function addStepCard(step) {
+      const item = element('li', undefined, 'waiting');
+      const state = element('span', STEP_STATES.waiting, 'state');
+      const help = element('details');
+      help.append(element('summary', 'What is this step?'), element('p', step.explanation));
+      item.append(element('span', step.stepNo + '. ' + step.name, 'name'), state, help);
+      byId('steps').append(item);
+      cards.set(step.stepNo, { item, state, value: 'waiting' });
+    }
+
+    function setStep(stepNo, value) {
+      const card = cards.get(stepNo);
+      if (!card) return;
+      card.value = value;
+      card.item.className = value === 'partial' ? 'done' : value;
+      card.state.textContent = STEP_STATES[value];
+      if (value === 'working') card.item.setAttribute('aria-current', 'step');
+      else card.item.removeAttribute('aria-current');
+    }
+
+    function showBanner(detail) {
+      const practice = new Set(detail.placeholderSteps || []);
+      const skipped = new Set(detail.skippedSteps || []);
+      const running = [...cards.keys()].filter(stepNo => !skipped.has(stepNo));
+      const pretending = running.filter(stepNo => practice.has(stepNo));
+      byId('banner').hidden = pretending.length === 0;
+      byId('banner').textContent = pretending.length === running.length
+        ? 'Practice run - no AI yet. Everything below is made up.'
+        : 'Some steps are still practice, and what they say is made up: ' + pretending.join(', ') + '.';
+    }
+
+    function applyToHeader(event) {
+      const detail = event.detail || {};
+      switch (event.kind) {
+        case 'RUN_STARTED':
+          showRunStatus('RUNNING');
+          showSentence(event.message);
+          showBanner(detail);
+          // After a resume, finished steps stay done; the others start again.
+          cards.forEach((card, stepNo) => {
+            if ((detail.skippedSteps || []).includes(stepNo)) setStep(stepNo, 'skipped');
+            else if (card.value !== 'done') setStep(stepNo, 'waiting');
+          });
+          break;
+        case 'STEP_STARTED':
+          setStep(event.stepNo, 'working');
+          showSentence(event.message);
+          break;
+        case 'STEP_FINISHED':
+          setStep(event.stepNo, { FAILED: 'problem', PARTIAL: 'partial' }[detail.status] || 'done');
+          break;
+        case 'PROBLEM':
+          if (event.stepNo) setStep(event.stepNo, 'problem');
+          break;
+        case 'RUN_FINISHED':
+          showRunStatus(detail.status);
+          showSentence(event.message);
+          // Only when the app itself died in the middle of a step.
+          cards.forEach((card, stepNo) => { if (card.value === 'working') setStep(stepNo, 'problem'); });
+          break;
+      }
+    }
+
+    function asText(key, value) {
+      if (key === 'durationMs') return value < 1000 ? value + ' ms' : (value / 1000).toFixed(1) + ' seconds';
+      if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+      if (typeof value === 'string') return value;
+      const short = JSON.stringify(value);
+      return short.length <= 60 ? short : JSON.stringify(value, null, 2);
+    }
+
+    function addText(parent, text) {
+      const box = element('pre', text.length > LONG_TEXT ? text.slice(0, LONG_TEXT) + '…' : text);
+      parent.append(box);
+      if (text.length > LONG_TEXT) {
+        const more = element('button', 'Show more (' + text.length + ' letters)');
+        more.type = 'button';
+        more.addEventListener('click', () => { box.textContent = text; more.remove(); });
+        parent.append(more);
+      }
+    }
+
+    function detailBox(detail) {
+      const box = element('details');
+      box.open = verbose.checked;
+      box.append(element('summary', 'Show me the details'));
+      const isObject = typeof detail === 'object' && !Array.isArray(detail);
+      const position = key => FIELD_ORDER.includes(key) ? FIELD_ORDER.indexOf(key) : FIELD_ORDER.length;
+      const fields = isObject ? Object.entries(detail).sort((a, b) => position(a[0]) - position(b[0])) : [['', detail]];
+      for (const [key, value] of fields) {
+        if (value === null) continue;
+        const field = element('div', undefined, 'field');
+        if (key) field.append(element('strong', Object.hasOwn(LABELS, key) ? LABELS[key] : key));
+        addText(field, asText(key, value));
+        box.append(field);
+      }
+      return box;
+    }
+
+    function addToTimeline(event) {
+      // Follow the story, unless the reader has scrolled up.
+      const atBottom = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 60;
+      const item = element('li', undefined, event.kind);
+      const time = element('time', clock.format(new Date(event.at)));
+      time.dateTime = event.at;
+      const content = element('div', undefined, 'content');
+      content.append(element('div', event.message, 'message'));
+      if (event.detail !== null && event.detail !== undefined) content.append(detailBox(event.detail));
+      item.append(time, content);
+      timeline.append(item);
+      if (atBottom) timeline.scrollTop = timeline.scrollHeight;
+    }
+
+    function connect() {
+      const source = new EventSource('/api/runs/' + runId + '/events/stream?after=' + lastSeq);
+      const nothingYet = setTimeout(() => {
+        if (lastSeq === 0) showSentence('There is no story for this run. It may be older than this page.');
+      }, 5000);
+      source.onopen = () => showNote('');
+      source.onmessage = message => {
+        const event = JSON.parse(message.data);
+        if (event.seq <= lastSeq) return;
+        lastSeq = event.seq;
+        applyToHeader(event);
+        addToTimeline(event);
+      };
+      source.onerror = () => {
+        showNote('The connection was lost. Trying again...');
+        // While CONNECTING, the browser retries by itself and sends the last event number.
+        if (source.readyState === EventSource.CLOSED) {
+          clearTimeout(nothingYet);
+          setTimeout(reconnect, 5000);
+        }
+      };
+    }
+
+    /** EventSource does not tell why it was refused, so a normal request finds out. */
+    async function reconnect() {
+      try {
+        const response = await fetch('/api/runs/' + runId + '/events?after=' + lastSeq);
+        if (response.status === 401) {
+          showNote('You are signed out. Reload this page to sign in again.');
+          return;
+        }
+        if (response.status === 404) {
+          showNote('');
+          showSentence('This run does not exist.');
+          return;
+        }
+      } catch { /* still not reachable: connect() fails and tries again */ }
+      connect();
+    }
+
+    async function start() {
+      verbose.checked = readVerbose();
+      verbose.addEventListener('change', () => {
+        storeVerbose(verbose.checked);
+        timeline.querySelectorAll('details').forEach(box => { box.open = verbose.checked; });
+      });
+      const response = await fetch('/api/steps');
+      if (response.status === 401) {
+        location.reload(); // Leads to the login and back.
+        return;
+      }
+      if (!response.ok) throw new Error('status ' + response.status);
+      (await response.json()).forEach(addStepCard);
+      if (!/^\d+$/.test(runId || '')) {
+        byId('status').textContent = 'Not started';
+        showSentence('There is no run yet today.');
+        return;
+      }
+      connect();
+    }
+
+    start().catch(() => showSentence('The app did not answer. Please reload this page.'));
+  </script>
+</body>
+</html>

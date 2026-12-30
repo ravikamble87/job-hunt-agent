@@ -15,7 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
-import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,14 +25,26 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.savedrequest.RequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestHeaderRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
 
 	private static final String LOGIN_PATH = "/oauth2/authorization/google";
+
+	/** Pages a person opens directly; the login leads back to them. */
+	private static final RequestMatcher VIEWER_PAGES = new OrRequestMatcher(
+			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/run/today"),
+			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/run.html"));
+
+	private static final RequestMatcher LOGIN_PAGES = new OrRequestMatcher(
+			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/"), VIEWER_PAGES);
 
 	/**
 	 * Only for trigger calls that carry the token header. No session, so the token cannot be
@@ -68,21 +79,29 @@ class SecurityConfig {
 				.anyRequest().authenticated())
 			.oauth2Login(login -> login
 				.userInfoEndpoint(userInfo -> userInfo.oidcUserService(userService))
-				.defaultSuccessUrl("/", true)
+				.defaultSuccessUrl("/")
 				.failureHandler(SecurityConfig::showLoginFailure))
 			// The page reads the CSRF token from a cookie and sends it back as a header.
 			.csrf(CsrfConfigurer::spa)
-			// The login always ends at the start page, so there is no request to remember.
-			.requestCache(RequestCacheConfigurer::disable)
-			.exceptionHandling(errors -> errors.authenticationEntryPoint(loginForStartPage())
+			.requestCache(cache -> cache.requestCache(viewerPagesOnly()))
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(loginForPages())
 				.accessDeniedHandler(unauthorizedUnlessSignedIn()))
 			.build();
 	}
 
-	/** Only the start page leads to the login; a program calling the API gets a plain 401. */
-	private static AuthenticationEntryPoint loginForStartPage() {
+	/** Remembering any other request would create a session for every rejected API call. */
+	private static RequestCache viewerPagesOnly() {
+		HttpSessionRequestCache cache = new HttpSessionRequestCache();
+		cache.setRequestMatcher(VIEWER_PAGES);
+		// No "?continue" in the address after the login.
+		cache.setMatchingRequestParameterName(null);
+		return cache;
+	}
+
+	/** Only pages lead to the login; a program calling the API gets a plain 401. */
+	private static AuthenticationEntryPoint loginForPages() {
 		return (request, response, ex) -> {
-			if (request.getMethod().equals("GET") && request.getRequestURI().equals("/")) {
+			if (LOGIN_PAGES.matches(request)) {
 				response.sendRedirect(LOGIN_PATH);
 			}
 			else {

@@ -6,7 +6,7 @@ An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring 
 
 **It proposes; you decide.** The agent never applies, sends, connects or replies on its own. Every outward action is a draft you approve.
 
-> Status: **Phase 1 done.** The app imports target companies, loads the candidate profile, and runs, limits and resumes the daily run behind a Google login. The eight steps of the run are still placeholders: the AI features below start with Phase 2. See the [build journal](docs/dev-log/).
+> Status: **Phase 2 started.** The app imports target companies, loads the candidate profile, and runs, limits and resumes the daily run behind a Google login. The run can be watched live. Its eight steps are still placeholders with invented data: the AI features below come next. See the [build journal](docs/dev-log/).
 
 ## What it will do
 
@@ -82,7 +82,7 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
    .\scripts\run-daily.ps1 -Mode ActiveOnly   # active processes only
    ```
 
-   Run it again to resume a failed run.
+   Run it again to resume a failed run. The script opens the run viewer in the browser; `-NoBrowser` prevents that.
 
 3. Open <http://localhost:8080>, sign in, and import the tracker from the start page. "Check the tracker import" shows what would change without storing anything.
 
@@ -114,6 +114,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Read endpoints](docs/dev-log/2026-12-19-phase-1-read-endpoints.md): companies with filters and paging, today's run and its steps
 - [Security](docs/dev-log/2026-12-19-phase-1-security.md): Google login for one account, and a token that can only trigger runs
 - [Phase 1 summary](docs/dev-log/2026-12-19-phase-1-summary.md): what was built, the checklist, and where Phase 2 starts
+- [Run viewer](docs/dev-log/2026-12-20-phase-2-run-viewer.md): an event journal and a simple live page over Server-Sent Events
 
 ## Architecture decisions
 

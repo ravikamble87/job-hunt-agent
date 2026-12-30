@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.jobhuntagent.app.config.BusinessTime;
+import com.jobhuntagent.domain.RunEventKind;
 import com.jobhuntagent.domain.RunMode;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.TriggerType;
@@ -50,11 +51,7 @@ class RunQueries {
 
 	/** Empty when the run does not exist; an empty list when none of its steps has started. */
 	Optional<List<StepView>> findSteps(long runId) {
-		boolean runExists = jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM daily_run WHERE id = :runId)")
-			.param("runId", runId)
-			.query(Boolean.class)
-			.single();
-		if (!runExists) {
+		if (!exists(runId)) {
 			return Optional.empty();
 		}
 		return Optional.of(jdbcClient.sql("""
@@ -68,6 +65,30 @@ class RunQueries {
 					json(rs, "output_json"), rs.getString("error_message"), rs.getBigDecimal("cost_inr"),
 					instant(rs, "started_at"), instant(rs, "finished_at")))
 			.list());
+	}
+
+	/** Empty when the run does not exist. Otherwise the events after the given number, in order. */
+	Optional<List<RunEventView>> findEvents(long runId, int after) {
+		if (!exists(runId)) {
+			return Optional.empty();
+		}
+		return Optional.of(jdbcClient.sql("""
+				SELECT seq, step_no, at, kind, message, detail
+				FROM run_event WHERE run_id = :runId AND seq > :after ORDER BY seq
+				""")
+			.param("runId", runId)
+			.param("after", after)
+			.query((rs, rowNum) -> new RunEventView(rs.getInt("seq"), rs.getObject("step_no", Integer.class),
+					instant(rs, "at"), RunEventKind.valueOf(rs.getString("kind")), rs.getString("message"),
+					json(rs, "detail")))
+			.list());
+	}
+
+	boolean exists(long runId) {
+		return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM daily_run WHERE id = :runId)")
+			.param("runId", runId)
+			.query(Boolean.class)
+			.single();
 	}
 
 	private JsonNode json(ResultSet rs, String column) throws SQLException {

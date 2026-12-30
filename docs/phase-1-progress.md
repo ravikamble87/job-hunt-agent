@@ -14,7 +14,7 @@ Phase 1 is complete. The open issues below do not block Phase 2.
 
 ## Next
 
-Phase 2 (GenAI). Where to start is in the [summary](dev-log/2026-12-19-phase-1-summary.md).
+Phase 2 (GenAI): [progress](phase-2-progress.md). Where to start is in the [summary](dev-log/2026-12-19-phase-1-summary.md).
 
 ## Agreed decisions
 

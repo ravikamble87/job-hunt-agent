@@ -6,6 +6,7 @@ import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.app.run.RunTrigger;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,9 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.web.savedrequest.SavedRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -59,7 +62,7 @@ class SecurityTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "/api/companies", "/api/companies/1", "/api/profile", "/api/runs/today",
-			"/api/runs/1/steps", "/actuator/info", "/actuator", "/index.html", "/unknown" })
+			"/api/runs/1/steps", "/api/runs/1/events", "/api/runs/1/events/stream", "/api/steps", "/actuator/info", "/actuator", "/index.html", "/unknown" })
 	void readingWithoutLoginReturns401(String path) throws Exception {
 		mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
 	}
@@ -80,6 +83,22 @@ class SecurityTest {
 		mockMvc.perform(get("/oauth2/authorization/google"))
 			.andExpect(status().isFound())
 			.andExpect(header().string("Location", startsWith("https://accounts.google.com/")));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/run/today", "/run.html?id=7" })
+	void viewerLeadsToGoogleAndBack(String page) throws Exception {
+		HttpSession session = mockMvc.perform(get(page))
+			.andExpect(status().isFound())
+			.andExpect(redirectedUrl("/oauth2/authorization/google"))
+			.andReturn()
+			.getRequest()
+			.getSession(false);
+
+		assertThat(session).isNotNull();
+		// Where the login success handler goes next.
+		assertThat(session.getAttribute("SPRING_SECURITY_SAVED_REQUEST")).isInstanceOfSatisfying(SavedRequest.class,
+				saved -> assertThat(saved.getRedirectUrl()).isEqualTo("http://localhost" + page));
 	}
 
 	@Test
@@ -114,7 +133,8 @@ class SecurityTest {
 
 	@Test
 	void tokenOpensNothingElse() throws Exception {
-		for (String path : new String[] { "/api/companies", "/api/profile", "/api/runs/today", "/api/runs/trigger" }) {
+		for (String path : new String[] { "/api/companies", "/api/profile", "/api/runs/today", "/api/runs/trigger",
+				"/api/runs/1/events", "/api/runs/1/events/stream" }) {
 			mockMvc.perform(get(path).header(TriggerTokenFilter.HEADER, TOKEN)).andExpect(status().isUnauthorized());
 		}
 		mockMvc.perform(post("/api/import/tracker").header(TriggerTokenFilter.HEADER, TOKEN).with(csrf()))

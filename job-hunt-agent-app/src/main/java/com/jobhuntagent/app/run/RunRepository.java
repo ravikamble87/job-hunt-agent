@@ -1,10 +1,13 @@
 package com.jobhuntagent.app.run;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.jobhuntagent.domain.DailyStep;
@@ -34,7 +37,7 @@ class RunRepository {
 
 	}
 
-	private static final String OWNED = " id = :runId AND status = 'RUNNING' AND deadline_at = :deadlineAt ";
+	static final String OWNED = " id = :runId AND status = 'RUNNING' AND deadline_at = :deadlineAt ";
 
 	private final JdbcClient jdbcClient;
 
@@ -45,8 +48,7 @@ class RunRepository {
 	Attempt findAttempt(long runId) {
 		return jdbcClient.sql("SELECT id, run_date, mode, deadline_at FROM daily_run WHERE id = :runId")
 			.param("runId", runId)
-			.query((rs, rowNum) -> new Attempt(rs.getLong("id"), rs.getObject("run_date", LocalDate.class),
-					RunMode.valueOf(rs.getString("mode")), rs.getObject("deadline_at", OffsetDateTime.class)))
+			.query(RunRepository::attempt)
 			.single();
 	}
 
@@ -111,6 +113,14 @@ class RunRepository {
 		requireOwned(rows, attempt);
 	}
 
+	/** Runs whose process died, locked until the caller's transaction has closed them. */
+	List<Attempt> findOverdueAttempts(Instant now) {
+		return jdbcClient.sql("""
+				SELECT id, run_date, mode, deadline_at FROM daily_run
+				WHERE status = 'RUNNING' AND deadline_at <= :now ORDER BY id FOR UPDATE
+				""").param("now", now.atOffset(ZoneOffset.UTC)).query(RunRepository::attempt).list();
+	}
+
 	/** Closes runs whose process died, together with the step it was in. Returns how many. */
 	int failOverdueRuns(String message, Instant now) {
 		return jdbcClient.sql("""
@@ -128,6 +138,11 @@ class RunRepository {
 			.param("now", now.atOffset(ZoneOffset.UTC))
 			.query(Integer.class)
 			.single();
+	}
+
+	private static Attempt attempt(ResultSet rs, int rowNum) throws SQLException {
+		return new Attempt(rs.getLong("id"), rs.getObject("run_date", LocalDate.class),
+				RunMode.valueOf(rs.getString("mode")), rs.getObject("deadline_at", OffsetDateTime.class));
 	}
 
 	private static void requireOwned(int rows, Attempt attempt) {

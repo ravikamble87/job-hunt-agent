@@ -1,6 +1,7 @@
 package com.jobhuntagent.app.run;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.concurrent.locks.LockSupport;
 
 import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.domain.DailyStep;
+import com.jobhuntagent.domain.RunEventKind;
 import com.jobhuntagent.domain.RunMode;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
@@ -31,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionOperations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -48,6 +51,12 @@ class DailyRunOrchestratorTest {
 
 	private final RunRepository repository;
 
+	private final RunEventJournal journal;
+
+	private final TransactionOperations transaction;
+
+	private final RunQueries queries;
+
 	private final JsonMapper jsonMapper;
 
 	private final List<Step> registeredSteps;
@@ -58,10 +67,13 @@ class DailyRunOrchestratorTest {
 	private final List<DailyStep> executed = new CopyOnWriteArrayList<>();
 
 	@Autowired
-	DailyRunOrchestratorTest(JdbcClient jdbcClient, RunRepository repository, JsonMapper jsonMapper,
-			List<Step> registeredSteps) {
+	DailyRunOrchestratorTest(JdbcClient jdbcClient, RunRepository repository, RunEventJournal journal,
+			TransactionOperations transaction, RunQueries queries, JsonMapper jsonMapper, List<Step> registeredSteps) {
 		this.jdbcClient = jdbcClient;
 		this.repository = repository;
+		this.journal = journal;
+		this.transaction = transaction;
+		this.queries = queries;
 		this.jsonMapper = jsonMapper;
 		this.registeredSteps = registeredSteps;
 	}
@@ -255,6 +267,112 @@ class DailyRunOrchestratorTest {
 
 		assertThat(jdbcClient.sql("SELECT status FROM daily_run ORDER BY run_date").query(String.class).list())
 			.containsExactly("FAILED", "RUNNING");
+		long closed = jdbcClient.sql("SELECT id FROM daily_run WHERE status = 'FAILED'").query(Long.class).single();
+		assertThat(queries.findEvents(closed, 0).orElseThrow()).extracting(RunEventView::kind)
+			.containsExactly(RunEventKind.PROBLEM, RunEventKind.RUN_FINISHED);
+	}
+
+	@Test
+	void eventsTellTheStoryInOrder() {
+		RunTriggerResult result = orchestrator(LONG, step(DailyStep.CONNECTIONS, context -> {
+			context.say("Hello");
+			context.check("Looks good", true, null);
+			return StepResult.complete(Map.of("found", 3));
+		}), ok(DailyStep.ACCELERATORS_1_AND_9), ok(DailyStep.NEXT_STEPS)).trigger(TriggerType.MANUAL,
+				RunMode.ACTIVE_ONLY);
+
+		awaitFinished(result);
+
+		List<RunEventView> events = events(result);
+		assertThat(events).extracting(RunEventView::seq).containsExactly(1, 2, 3, 4, 5, 6, 7, 8);
+		assertThat(events).extracting(RunEventView::stepNo, RunEventView::kind)
+			.containsExactly(tuple(null, RunEventKind.RUN_STARTED), tuple(1, RunEventKind.STEP_STARTED),
+					tuple(1, RunEventKind.SAY), tuple(1, RunEventKind.CHECK), tuple(1, RunEventKind.STEP_FINISHED),
+					tuple(8, RunEventKind.STEP_STARTED), tuple(8, RunEventKind.STEP_FINISHED),
+					tuple(null, RunEventKind.RUN_FINISHED));
+		assertThat(events.getFirst().detail().get("skippedSteps").toString()).isEqualTo("[4]");
+		assertThat(events.get(1).message()).isEqualTo("Step 1 of 8: Checking that everything is plugged in");
+		assertThat(events.get(1).detail().get("input").get("mode").asString()).isEqualTo("ACTIVE_ONLY");
+		assertThat(events.get(4).detail().get("output").get("found").asInt()).isEqualTo(3);
+		assertThat(events.get(4).detail().get("durationMs").isNumber()).isTrue();
+	}
+
+	@Test
+	void eventsExplainAFailureAndContinueAfterAResume() {
+		RunTriggerResult failed = orchestrator(LONG, ok(DailyStep.CONNECTIONS), step(DailyStep.STATUS_CHECK, () -> {
+			throw new IOException("Gmail said no");
+		})).trigger(TriggerType.MANUAL, RunMode.FULL);
+		awaitFinished(failed);
+
+		assertThat(events(failed)).extracting(RunEventView::kind)
+			.containsExactly(RunEventKind.RUN_STARTED, RunEventKind.STEP_STARTED, RunEventKind.STEP_FINISHED,
+					RunEventKind.STEP_STARTED, RunEventKind.PROBLEM, RunEventKind.STEP_FINISHED,
+					RunEventKind.RUN_FINISHED);
+		assertThat(events(failed).get(4).message()).isEqualTo("Step 2 has a problem: Gmail said no");
+		assertThat(events(failed).getLast().detail().get("status").asString()).isEqualTo("FAILED");
+
+		RunTriggerResult resumed = orchestrator(LONG, ok(DailyStep.CONNECTIONS), ok(DailyStep.STATUS_CHECK))
+			.trigger(TriggerType.MANUAL, RunMode.FULL);
+		awaitFinished(resumed);
+
+		List<RunEventView> added = queries.findEvents(resumed.runId(), 7).orElseThrow();
+		assertThat(added).extracting(RunEventView::seq, RunEventView::kind, RunEventView::stepNo)
+			.containsExactly(tuple(8, RunEventKind.RUN_STARTED, null), tuple(9, RunEventKind.STEP_STARTED, 2),
+					tuple(10, RunEventKind.STEP_FINISHED, 2), tuple(11, RunEventKind.RUN_FINISHED, null));
+		assertThat(added.getFirst().detail().get("resumed").asBoolean()).isTrue();
+	}
+
+	@Test
+	void practiceStepsSpeakAndAreMarkedAsPractice() {
+		RunTriggerResult result = orchestrator(LONG, registeredSteps.toArray(Step[]::new)).trigger(TriggerType.MANUAL,
+				RunMode.FULL);
+		awaitFinished(result);
+
+		List<RunEventView> events = events(result);
+		assertThat(events.getFirst().detail().get("placeholderSteps").size()).isEqualTo(8);
+		for (DailyStep step : DailyStep.values()) {
+			assertThat(events).filteredOn(event -> event.kind() == RunEventKind.SAY && event.stepNo() == step.number())
+				.hasSize(3)
+				.anySatisfy(event -> assertThat(event.detail()).isNotNull());
+		}
+	}
+
+	@Test
+	void lateWordsOfAReplacedAttemptAreDroppedWithoutAnError() throws Exception {
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch proceed = new CountDownLatch(1);
+		CountDownLatch spoken = new CountDownLatch(1);
+		RunTriggerResult result = orchestrator(LONG, step(DailyStep.CONNECTIONS, context -> {
+			started.countDown();
+			proceed.await();
+			context.say("too late");
+			spoken.countDown();
+			return StepResult.complete(null);
+		})).trigger(TriggerType.MANUAL, RunMode.FULL);
+		assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+
+		jdbcClient.sql("UPDATE daily_run SET deadline_at = deadline_at + interval '1 minute'").update();
+		proceed.countDown();
+
+		assertThat(spoken.await(5, TimeUnit.SECONDS)).isTrue();
+		assertThat(events(result)).extracting(RunEventView::message).doesNotContain("too late");
+	}
+
+	/** Proves the hook for Phase 2: the step only calls the gateway and writes no event code. */
+	@Test
+	void modelCallsShowUpWithoutEventCodeInTheStep() {
+		RunTriggerResult result = orchestrator(LONG, step(DailyStep.STATUS_CHECK, context -> StepResult
+			.complete(Map.of("answer", FakeGateway.call(context, "Is this good news?"))))).trigger(TriggerType.MANUAL,
+					RunMode.FULL);
+		awaitFinished(result);
+
+		List<RunEventView> events = events(result);
+		assertThat(events).extracting(RunEventView::kind)
+			.containsSubsequence(RunEventKind.STEP_STARTED, RunEventKind.PROMPT, RunEventKind.MODEL_REPLY,
+					RunEventKind.STEP_FINISHED);
+		assertThat(events.get(2).detail().get("prompt").asString()).isEqualTo("Is this good news?");
+		assertThat(events.get(3).detail().get("inputTokens").asInt()).isEqualTo(12);
+		assertThat(events.get(3).detail().get("durationMs").asInt()).isEqualTo(1200);
 	}
 
 	@Test
@@ -265,11 +383,11 @@ class DailyRunOrchestratorTest {
 	}
 
 	private DailyRunOrchestrator orchestrator(Duration maxDuration, Step... steps) {
-		RunProperties properties = new RunProperties(maxDuration);
+		RunProperties properties = new RunProperties(maxDuration, Duration.ZERO);
 		Clock clock = Clock.systemUTC();
 		DailyRunOrchestrator orchestrator = new DailyRunOrchestrator(
-				new JdbcRunTrigger(jdbcClient, clock, properties), repository, properties, jsonMapper, clock,
-				List.of(steps));
+				new JdbcRunTrigger(jdbcClient, clock, properties), repository, journal, transaction, properties,
+				jsonMapper, clock, List.of(steps));
 		orchestrators.add(orchestrator);
 		return orchestrator;
 	}
@@ -280,6 +398,14 @@ class DailyRunOrchestratorTest {
 
 	private Step step(DailyStep definition, Callable<StepResult> work) {
 		return new TestStep(definition, context -> work.call());
+	}
+
+	private Step step(DailyStep definition, Work work) {
+		return new TestStep(definition, work);
+	}
+
+	private List<RunEventView> events(RunTriggerResult result) {
+		return queries.findEvents(result.runId(), 0).orElseThrow();
 	}
 
 	private Map<String, Object> awaitFinished(RunTriggerResult result) {
@@ -300,6 +426,20 @@ class DailyRunOrchestratorTest {
 				       input_json::text AS input, output_json::text AS output
 				FROM run_step WHERE run_id = :id ORDER BY step_no
 				""").param("id", result.runId()).query().listOfRows();
+	}
+
+	/** Does what the LLM gateway will do around every call. */
+	private static class FakeGateway {
+
+		static String call(StepContext context, String prompt) {
+			context.events().prompt("example-model", prompt, null);
+			String reply = "Yes";
+			context.events()
+				.modelReply(new RunEvents.ModelReply("example-model", reply, 12, 1, new BigDecimal("0.05"),
+						Duration.ofMillis(1200)));
+			return reply;
+		}
+
 	}
 
 	private interface Work {
