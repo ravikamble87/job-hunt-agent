@@ -93,6 +93,8 @@ Packages in the app module:
   not from Java synchronization.
 - Constructor injection only; no field @Autowired.
 - Secrets never go in code or committed files; deploy/.env is gitignored.
+- Never put content from private/ into commits, logs, tests or docs: no names, companies,
+  answers, tracker text or settings. The pre-commit hook (scripts/install-hooks.ps1) is a net, not a guarantee.
 
 ## Git on this machine (Windows PowerShell 5)
 - Multi-line commit messages: write them to a file with [IO.File]::WriteAllText

@@ -1,0 +1,71 @@
+#!/bin/sh
+# Blocks commits that would publish private data. Installed by scripts/install-hooks.ps1.
+# Reports the file and the rule, never the matching text: terminal output gets copied around.
+
+git diff --cached --no-ext-diff --no-color --no-renames --diff-filter=d -U0 \
+	--src-prefix=a/ --dst-prefix=b/ | LC_ALL=C awk '
+function block(rule) {
+	if (!((file, rule) in seen)) {
+		seen[file, rule] = 1
+		print "  " file ": " rule
+		failed = 1
+	}
+}
+
+# Values that are clearly not secrets: placeholders, variables and test data.
+function harmless(value) {
+	return value ~ /^(change-me|example|your-|test-|fake-|dummy|\$|<|\{|%)/
+}
+
+/^diff --git / {
+	header = 1
+	# Without renames both names are the same, so the second half is the path. This line,
+	# unlike "+++", is also there for binary and empty files.
+	names = substr($0, 12)
+	gsub(/"/, "", names)
+	file = substr(names, (length(names) + 1) / 2 + 3)
+	path = tolower(file)
+	if (path ~ /(^|\/)private\//) block("is in a private folder")
+	if (path ~ /\.xlsx$/) block("is an Excel file")
+	if (path ~ /\.pdf$/) block("is a PDF file")
+	config = path ~ /\.(ya?ml|properties|env|example|json|toml|ini|conf)$/
+	next
+}
+/^@@ / { header = 0; next }
+header || !/^\+/ { next }
+{
+	line = substr($0, 2)
+	if (line ~ /sk-[A-Za-z0-9_-]{20,}/ || line ~ /AKIA[0-9A-Z]{16}/ || line ~ /gh[pousr]_[A-Za-z0-9]{30,}/ ||
+			line ~ /github_pat_[A-Za-z0-9_]{20,}/ || line ~ /AIza[A-Za-z0-9_-]{30,}/ || line ~ /GOCSPX-[A-Za-z0-9_-]{10,}/)
+		block("contains something that looks like an API key")
+	if (line ~ /-----BEGIN [A-Z ]*PRIVATE KEY/)
+		block("contains a private key")
+	lower = tolower(line)
+	if (match(lower, /(password|passwd|secret|token|api[-_]?key)["\047]?[ \t]*[:=][ \t]*/)) {
+		value = substr(line, RSTART + RLENGTH)
+		quoted = value ~ /^["\047]/
+		# An odd number of quotes before it means that this one ends a text, as in "TOKEN=".
+		if (quoted && split(substr(line, 1, RSTART + RLENGTH - 1), parts, substr(value, 1, 1)) % 2 == 0) next
+		# In code only a quoted text is a value; anything else is an expression.
+		if (quoted || config) {
+			if (quoted) {
+				quote = substr(value, 1, 1)
+				value = substr(value, 2)
+				end = index(value, quote)
+				value = end ? substr(value, 1, end - 1) : value
+			}
+			else {
+				sub(/[ \t\r]+(#.*)?$/, "", value)
+			}
+			if (length(value) >= 6 && !harmless(tolower(value)))
+				block("contains something that looks like a password or token")
+		}
+	}
+}
+END { exit failed }
+'
+if [ $? -ne 0 ]; then
+	echo 'Commit blocked by scripts/hooks/pre-commit (see the files above).' >&2
+	echo 'Unstage them with: git restore --staged <file>' >&2
+	exit 1
+fi

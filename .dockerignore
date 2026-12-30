@@ -4,3 +4,4 @@
 *.iml
 docs/
 deploy/
+private/

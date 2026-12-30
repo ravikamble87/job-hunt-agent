@@ -39,3 +39,6 @@ deploy/.env
 ### Local secrets ###
 .env
 deploy/.env
+
+### Private data: a repository of its own ###
+/private/
