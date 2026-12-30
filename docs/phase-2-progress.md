@@ -16,8 +16,7 @@
 
 The morning sweep, Naukri first, in `APPROVE_FIRST` mode:
 
-1. The first supervised application on Naukri.
-2. Export and the tracker copy.
+1. Export and the tracker copy.
 
 ## Agreed decisions
 

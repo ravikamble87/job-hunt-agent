@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: the user approves, then the agent acts, within caps** (ADR 0009). It applies only to ticked jobs unless `apply.mode` is `AUTO`, and nothing goes to a person without approval of that message. Applying is built for Naukri but not yet tried live; sending is not built. The target, with built and planned parts marked: `docs/architecture.md`.
+An agentic job-search assistant (Java 21, Spring Boot 4.1, Spring AI 2). A once-a-day run checks application status, finds openings, researches companies and proposes next actions. **Core product rule: the user approves, then the agent acts, within caps** (ADR 0009). It applies only to ticked jobs unless `apply.mode` is `AUTO`, and nothing goes to a person without approval of that message. Applying works for Naukri (questions in its chat not yet seen live); sending is not built. The target, with built and planned parts marked: `docs/architecture.md`.
 
 Status: Phase 1 is done, Phase 2 (GenAI) has started with the run viewer. Working: tracker import, candidate profile, run lifecycle with resume, live run viewer, read endpoints, Google login. The eight run steps are placeholders. Models can be called (`llm` package), but no step does so yet. The README also describes planned features; check the code before assuming one exists. Progress and agreed decisions: `docs/phase-2-progress.md` and `docs/phase-1-progress.md`.
 

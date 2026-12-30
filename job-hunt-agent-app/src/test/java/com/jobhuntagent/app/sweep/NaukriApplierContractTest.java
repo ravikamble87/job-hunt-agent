@@ -41,7 +41,8 @@ class NaukriApplierContractTest extends PortalApplierContractTest {
 
 	@Override
 	String confirmation() {
-		return "<p>You have successfully applied to 'Java Lead'</p>";
+		return "<title>Apply Confirmation</title><div class='applied-job-content'><span>Applied to </span>"
+				+ "<span>\"Java Lead\"</span></div>";
 	}
 
 	@Override
@@ -52,6 +53,13 @@ class NaukriApplierContractTest extends PortalApplierContractTest {
 	@Override
 	String choiceQuestion() {
 		return JOB + CHAT.formatted("Are you willing to relocate?", CHOICES.formatted("1"));
+	}
+
+	@Test
+	void otherWordsOnTheConfirmationPageAreNoConfirmation() throws Exception {
+		String failed = "<title>Apply Confirmation</title><div class='applied-job-content'>Could not be applied to</div>";
+
+		assertThat(submit(new ScriptedTab(JOB, failed))).isInstanceOf(PortalApplier.Unclear.class);
 	}
 
 	@Test

@@ -1,7 +1,7 @@
 # Dev log: Phase 2 — applying on Naukri
 
 **Date:** 2026-12-30
-**Outcome:** the app can apply to ticked jobs on Naukri. **Not tried on the live site yet**: that needs a sign-in and sends a real application, so the user does it. `./mvnw -B verify` passes.
+**Outcome:** the app applies to ticked jobs on Naukri. The first real application was sent the same evening, started and watched by the user. `./mvnw -B verify` passes.
 
 ## What was set up
 
@@ -36,14 +36,15 @@
 | 1 | Naukri answered "Access Denied" to a look at a job page during development | The look used a Chrome without a window | Accepted, not worked around. The app itself uses a visible window |
 | 2 | A job that another tool had applied to was still offered | The lists name the same cities in another order, and only the first one counts for the comparison | The id of the posting in the link is compared as well |
 | 3 | The first live try found no button to apply, although there was one | With a sign-in there are two buttons with the same id, the second in a bar for scrolling, and only a single match is clicked | Only the button in the header of the job counts. The page is now kept also before the click, and the portal stops instead of opening the next job |
+| 4 | The first application was only recognized by opening the job again | The confirmation page has other words than expected: `Applied to "<title>"` | The page was kept, and its element is recognized now |
 
 ## Known limitations
 
-- The chat with questions and the confirmation are built from general knowledge, not from the live pages. If they look different, the result is "not sure" and not a wrong answer. The page is then kept in the profile folder as `page-not-understood.html`.
+- The chat with questions is built from general knowledge, not from the live page. If it looks different, the result is "not sure" and not a wrong answer. The page is then kept in the profile folder as `page-not-understood.html`.
 - Whether leaving the chat always sends nothing is an assumption. The check in step 4 is there for that.
 - `apply.mode: AUTO` does not apply by itself yet; only the button starts it.
 - With one portal there is no choice between routes yet.
 
 ## Next
 
-The first supervised application, then export and the tracker copy.
+Export and the tracker copy.

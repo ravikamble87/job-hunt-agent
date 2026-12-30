@@ -24,7 +24,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Naukri sends the application with the click on "Apply", or first asks questions in a chat
- * at the side. The buttons were seen on the live site. The chat and the confirmation were
+ * at the side. The buttons and the confirmation were seen on the live site. The chat was
  * not, so everything that is not recognized for certain ends as {@link Unclear} or is left to
  * the user.
  */
@@ -37,6 +37,9 @@ class NaukriApplier implements PortalApplier {
 	static final String SIGNED_OUT = "#continue-with-google-button, #login_Layer";
 
 	static final String ALREADY_APPLIED = "#already-applied, .already-applied";
+
+	/** On the page "Apply Confirmation", to which the click leads. */
+	static final String CONFIRMATION = ".applied-job-content";
 
 	static final String CHAT = "[class*=chatbot_Drawer]";
 
@@ -192,7 +195,9 @@ class NaukriApplier implements PortalApplier {
 		Document outside = page.clone();
 		outside.select(CHAT).remove();
 		outside.select("script, style").remove();
-		return outside.selectFirst(ALREADY_APPLIED) != null || CONFIRMED.matcher(outside.text()).find();
+		return outside.selectFirst(ALREADY_APPLIED) != null
+				|| outside.select(CONFIRMATION).stream().anyMatch(part -> part.text().strip().startsWith("Applied to"))
+				|| CONFIRMED.matcher(outside.text()).find();
 	}
 
 	/** Leaves the chat. Nothing was sent only if the page still offers to apply. */

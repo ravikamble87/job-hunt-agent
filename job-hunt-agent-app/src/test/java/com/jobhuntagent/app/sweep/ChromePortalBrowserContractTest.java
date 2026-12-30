@@ -46,7 +46,7 @@ class ChromePortalBrowserContractTest extends PortalBrowserContractTest {
 	/** The fake tab of the agent tests accepts selectors that Chrome rejects. */
 	@ParameterizedTest
 	@ValueSource(strings = { NaukriAgent.CARD, NaukriAgent.JOB_DATA, NaukriApplier.APPLY, NaukriApplier.SIGNED_OUT,
-			NaukriApplier.ALREADY_APPLIED, NaukriApplier.CHAT_TEXT, NaukriApplier.CHAT_SEND })
+			NaukriApplier.ALREADY_APPLIED, NaukriApplier.CONFIRMATION, NaukriApplier.CHAT_TEXT, NaukriApplier.CHAT_SEND })
 	void chromeUnderstandsTheSelectorsOfTheAgents(String selector) throws Exception {
 		assertThat(loadsWithout(selector)).isTrue();
 	}

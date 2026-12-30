@@ -23,7 +23,7 @@ Two rules shape everything:
 | Morning sweep: scoring | Built |
 | Morning sweep: screening answers | Built; nothing uses them yet |
 | Morning sweep: searching | Built for Naukri |
-| Morning sweep: applying on Naukri | Built, not yet tried on the live site |
+| Morning sweep: applying on Naukri | Built; the first application was sent on 2026-12-30 |
 | Morning sweep: other portals | Planned |
 | Jobs page, export, tracker copy | Planned, with the sweep |
 | Finding people | Planned |
