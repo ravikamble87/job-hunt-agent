@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import com.jobhuntagent.app.run.RecordedEvents;
 import com.jobhuntagent.app.run.RunEvents;
+import com.jobhuntagent.domain.PortalRunPurpose;
 import com.jobhuntagent.domain.PortalRunStatus;
 import com.jobhuntagent.domain.RunEventKind;
 import org.slf4j.Logger;
@@ -22,14 +23,14 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The searches on the portals and their journals. */
+/** What the agent did on the portals, and the journals of it. */
 @Repository
 class PortalRuns {
 
 	private static final Logger log = LoggerFactory.getLogger(PortalRuns.class);
 
 	/** The numbers are counted up while the run is going on. */
-	record PortalRun(long id, String portal, PortalRunStatus status, String message, int jobsFound, int jobsNew,
+	record PortalRun(long id, String portal, PortalRunPurpose purpose, PortalRunStatus status, String message, int jobsFound, int jobsNew,
 			int jobsRead, int jobsToRead, String activity, Instant activityUntil, Instant startedAt, Instant finishedAt) {
 	}
 
@@ -49,11 +50,11 @@ class PortalRuns {
 	}
 
 	/** Empty if somebody is already working on this portal. */
-	Optional<Long> start(String portal) {
+	Optional<Long> start(String portal, PortalRunPurpose purpose) {
 		return jdbcClient.sql("""
-				INSERT INTO portal_run (portal, status, started_at) VALUES (:portal, 'RUNNING', :now)
+				INSERT INTO portal_run (portal, purpose, status, started_at) VALUES (:portal, :purpose, 'RUNNING', :now)
 				ON CONFLICT (portal) WHERE status = 'RUNNING' DO NOTHING RETURNING id
-				""").param("portal", portal).param("now", now()).query(Long.class).optional();
+				""").param("portal", portal).param("purpose", purpose.name()).param("now", now()).query(Long.class).optional();
 	}
 
 	void count(long id, int found, int isNew, int read) {
@@ -95,18 +96,18 @@ class PortalRuns {
 	@EventListener(ApplicationReadyEvent.class)
 	void closeAbandoned() {
 		jdbcClient.sql("""
-				UPDATE portal_run SET status = 'FAILED', message = 'The app was closed during the search.', finished_at = :now,
+				UPDATE portal_run SET status = 'FAILED', message = 'The app was closed halfway.', finished_at = :now,
 				    activity = NULL, activity_until = NULL
 				WHERE status = 'RUNNING'
 				""").param("now", now()).update();
 	}
 
-	/** The latest run of each portal since {@code since}. */
+	/** The latest search and the latest applying of each portal since {@code since}. */
 	List<PortalRun> findLatest(Instant since) {
 		return jdbcClient.sql("""
-				SELECT DISTINCT ON (portal) id, portal, status, message, jobs_found, jobs_new, jobs_read,
+				SELECT DISTINCT ON (portal, purpose) id, portal, purpose, status, message, jobs_found, jobs_new, jobs_read,
 				    jobs_to_read, activity, activity_until, started_at, finished_at
-				FROM portal_run WHERE started_at >= :since ORDER BY portal, id DESC
+				FROM portal_run WHERE started_at >= :since ORDER BY portal, purpose, id DESC
 				""").param("since", since.atOffset(ZoneOffset.UTC)).query(PortalRun.class).list();
 	}
 

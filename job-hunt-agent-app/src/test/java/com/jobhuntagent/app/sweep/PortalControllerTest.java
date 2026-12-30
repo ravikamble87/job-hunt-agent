@@ -5,12 +5,14 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.JobDecision;
+import com.jobhuntagent.domain.PortalRunPurpose;
 import com.jobhuntagent.domain.PortalRunStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
@@ -46,6 +48,12 @@ class PortalControllerTest {
 	private PortalSearch search;
 
 	@MockitoBean
+	private PortalApply apply;
+
+	@MockitoBean
+	private ApplicationClaims claims;
+
+	@MockitoBean
 	private PortalRuns runs;
 
 	@MockitoBean
@@ -78,9 +86,9 @@ class PortalControllerTest {
 	@Test
 	void todayStartsAtMidnightInIndia() throws Exception {
 		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(
-				new PortalRun(3, "alpha", PortalRunStatus.STOPPED, "Please sign in.", 5, 4, 0, 0, null, null, MIDNIGHT, MIDNIGHT)));
+				new PortalRun(3, "alpha", PortalRunPurpose.SEARCH, PortalRunStatus.STOPPED, "Please sign in.", 5, 4, 0, 0, null, null, MIDNIGHT, MIDNIGHT)));
 		given(postings.findSeenSince(MIDNIGHT)).willReturn(List.of(new JobView(1, "alpha", "https://example.com/1", "Java Lead",
-				"Globex", "Pune", null, "UNKNOWN", null, false, 7, List.of("+3 level: Lead"), "RULES", null, null)));
+				"Globex", "Pune", null, "UNKNOWN", null, false, 7, List.of("+3 level: Lead"), "RULES", null, null, null, null)));
 
 		mockMvc.perform(get("/api/portals/today"))
 			.andExpect(status().isOk())
@@ -92,7 +100,7 @@ class PortalControllerTest {
 	void earlierDaysAndTheTimeLeft() throws Exception {
 		given(search.searchable()).willReturn(List.of(new PortalSettings("alpha", "https://alpha.example.com", true,
 				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null, null)));
-		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new PortalRun(3, "alpha", PortalRunStatus.RUNNING, null, 30, 30,
+		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new PortalRun(3, "alpha", PortalRunPurpose.SEARCH, PortalRunStatus.RUNNING, null, 30, 30,
 				4, 10, "Reading.", null, MIDNIGHT, null)));
 
 		mockMvc.perform(get("/api/portals/today?days=7"))
@@ -119,6 +127,29 @@ class PortalControllerTest {
 		mockMvc.perform(post("/api/portals/stop").with(csrf())).andExpect(status().isAccepted());
 
 		verify(search).stopAll();
+		verify(apply).stopAll();
+	}
+
+	@Test
+	void appliesOnlyWithTheTokenOfThePage() throws Exception {
+		mockMvc.perform(post("/api/portals/apply")).andExpect(status().isForbidden());
+		verifyNoInteractions(apply);
+
+		given(apply.start()).willReturn(List.of("alpha"));
+		mockMvc.perform(post("/api/portals/apply").with(csrf()))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$[0]").value("alpha"));
+	}
+
+	@Test
+	void theUserCanSayWhatHappened() throws Exception {
+		JobFingerprint fingerprint = JobFingerprint.of("Globex", "Lead", "Pune");
+		given(postings.findOrigin(5)).willReturn(Optional.of(new JobPostings.Origin("alpha", fingerprint)));
+
+		mockMvc.perform(post("/api/portals/jobs/5/applied?sent=true").with(csrf())).andExpect(status().isNoContent());
+		mockMvc.perform(post("/api/portals/jobs/6/applied?sent=true").with(csrf())).andExpect(status().isNotFound());
+
+		verify(claims).settle(5, "alpha", fingerprint, true);
 	}
 
 	@TestConfiguration

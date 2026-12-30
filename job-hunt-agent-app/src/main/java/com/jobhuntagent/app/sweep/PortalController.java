@@ -28,12 +28,17 @@ import org.springframework.web.server.ResponseStatusException;
 class PortalController {
 
 	/** {@code minutesLeft} is a guess; null if nothing is running. Jobs from {@code goodFrom} points are worth applying to. */
-	record Today(List<String> portals, List<PortalRun> runs, Integer minutesLeft, int goodFrom, List<JobView> jobs) {
+	record Today(List<String> portals, List<PortalRun> runs, Integer minutesLeft, int goodFrom, int appliesLeft,
+			List<JobView> jobs) {
 	}
 
 	private static final int SECONDS_TO_LOAD = 5;
 
 	private final PortalSearch search;
+
+	private final PortalApply apply;
+
+	private final ApplicationClaims claims;
 
 	private final PortalRuns runs;
 
@@ -43,7 +48,10 @@ class PortalController {
 
 	private final int goodFrom;
 
-	PortalController(PortalSearch search, PortalRuns runs, JobPostings postings, Clock clock, JobHuntSettings settings) {
+	PortalController(PortalSearch search, PortalApply apply, ApplicationClaims claims, PortalRuns runs,
+			JobPostings postings, Clock clock, JobHuntSettings settings) {
+		this.apply = apply;
+		this.claims = claims;
 		this.goodFrom = settings.apply().minMatchScore();
 		this.search = search;
 		this.runs = runs;
@@ -58,10 +66,18 @@ class PortalController {
 		return search.start();
 	}
 
+	/** Applies to the ticked jobs. Returns the names of the portals on which it started. */
+	@PostMapping("/apply")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	List<String> apply() {
+		return apply.start();
+	}
+
 	@PostMapping("/stop")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void stop() {
 		search.stopAll();
+		apply.stopAll();
 	}
 
 	/** The searches of today, and the jobs seen in the last {@code days} days including today. */
@@ -70,7 +86,7 @@ class PortalController {
 		Instant start = BusinessTime.startOfDay(clock.instant());
 		List<PortalRun> latest = runs.findLatest(start);
 		return new Today(search.searchable().stream().map(PortalSettings::name).toList(), latest, minutesLeft(latest),
-				goodFrom, postings.findSeenSince(start.minus(Duration.ofDays(Math.clamp(days, 1, 90) - 1))));
+				goodFrom, apply.leftToday(), postings.findSeenSince(start.minus(Duration.ofDays(Math.clamp(days, 1, 90) - 1))));
 	}
 
 	/** Without {@code decision}, an earlier one is taken back. */
@@ -80,6 +96,15 @@ class PortalController {
 		if (!postings.decide(id, decision)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
+	}
+
+	/** What the user knows about an application: it was sent, or it was not. */
+	@PostMapping("/jobs/{id}/applied")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void applied(@PathVariable long id, @RequestParam boolean sent) {
+		JobPostings.Origin job = postings.findOrigin(id)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+		claims.settle(id, job.portal(), job.fingerprint(), sent);
 	}
 
 	private Integer minutesLeft(List<PortalRun> latest) {

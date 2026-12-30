@@ -27,7 +27,7 @@ class ApplicationClaims {
 
 	private static final Logger log = LoggerFactory.getLogger(ApplicationClaims.class);
 
-	private static final String TOTAL = "apply:total";
+	static final String TOTAL = "apply:total";
 
 	sealed interface Reservation {
 	}
@@ -116,6 +116,28 @@ class ApplicationClaims {
 	}
 
 	/**
+	 * The user looked and says whether the application was sent. Only an application that is
+	 * not confirmed can be taken back; its place stays used, which is the careful side.
+	 */
+	void settle(long jobId, String portal, JobFingerprint fingerprint, boolean sent) {
+		if (!sent) {
+			jdbcClient.sql("DELETE FROM application_claim WHERE fingerprint = :fingerprint AND status = 'UNCONFIRMED'")
+				.param("fingerprint", fingerprint.value())
+				.update();
+		}
+		else if (!recordApplied(jobId, portal, fingerprint, today(), AppliedBy.USER)) {
+			jdbcClient
+				.sql("""
+						UPDATE application_claim SET status = 'APPLIED', updated_at = :now
+						WHERE fingerprint = :fingerprint AND status = 'UNCONFIRMED'
+						""")
+				.param("fingerprint", fingerprint.value())
+				.param("now", clock.instant().atOffset(ZoneOffset.UTC))
+				.update();
+		}
+	}
+
+	/**
 	 * A claim still reserved when the app starts belongs to an agent that was stopped while it
 	 * was applying. Nobody knows whether it got to the click.
 	 */
@@ -183,7 +205,7 @@ class ApplicationClaims {
 		return BusinessTime.dateOf(clock.instant());
 	}
 
-	private static String counter(String portal) {
+	static String counter(String portal) {
 		return "apply:" + portal;
 	}
 

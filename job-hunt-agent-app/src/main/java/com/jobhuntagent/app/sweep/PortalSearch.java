@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
+import com.jobhuntagent.domain.PortalRunPurpose;
 import com.jobhuntagent.domain.PortalRunStatus;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -110,7 +111,7 @@ class PortalSearch {
 	List<String> start() {
 		List<String> started = new ArrayList<>();
 		for (PortalSettings portal : searchable()) {
-			runs.start(portal.name()).ifPresent(runId -> {
+			runs.start(portal.name(), PortalRunPurpose.SEARCH).ifPresent(runId -> {
 				started.add(portal.name());
 				executor.execute(() -> run(portal, runId));
 			});

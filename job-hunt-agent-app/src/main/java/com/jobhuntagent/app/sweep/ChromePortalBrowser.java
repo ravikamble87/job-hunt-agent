@@ -17,11 +17,13 @@ import java.util.regex.Pattern;
 
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType.LaunchPersistentContextOptions;
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.Response;
 import com.microsoft.playwright.TimeoutError;
+import com.microsoft.playwright.options.LoadState;
 import com.microsoft.playwright.options.WaitForSelectorState;
 import com.microsoft.playwright.options.WaitUntilState;
 import org.slf4j.Logger;
@@ -38,6 +40,8 @@ import org.slf4j.LoggerFactory;
 class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(ChromePortalBrowser.class);
+
+	static final String KEPT_PAGE = "page-not-understood.html";
 
 	private static final double PAGE_TIMEOUT_MS = 30_000;
 
@@ -66,6 +70,11 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 
 	@Override
 	public PortalTab openTab(String portalUrl) throws PortalStoppedException, InterruptedException {
+		return openTabToApply(portalUrl);
+	}
+
+	@Override
+	public ApplyTab openTabToApply(String portalUrl) throws PortalStoppedException, InterruptedException {
 		return onThread(() -> {
 			if (window == null) {
 				openWindow();
@@ -182,7 +191,7 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		return quoted.find() ? quoted.group(1) : message.strip().lines().findFirst().orElse("");
 	}
 
-	private class Tab implements PortalTab {
+	private class Tab implements ApplyTab {
 
 		private final Page page;
 
@@ -214,16 +223,66 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 					throw new PortalStoppedException("The site did not answer in time.");
 				}
 				boolean complete = appears(expected);
-				String html = page.content();
-				if (!belongsTo(page.url(), host)) {
-					throw new PortalStoppedException("The site sent the browser to another one, perhaps to sign in.");
+				return check((response != null) ? response.status() : 200, complete);
+			});
+		}
+
+		private LoadedPage check(int status, boolean complete) throws PortalStoppedException {
+			String html = page.content();
+			if (!belongsTo(page.url(), host)) {
+				throw new PortalStoppedException("The site sent the browser to another one, perhaps to sign in.");
+			}
+			Optional<String> reason = PortalGate.reasonToStop(status, page.url(), html, complete);
+			if (reason.isPresent()) {
+				throw new PortalStoppedException(reason.get());
+			}
+			return new LoadedPage(page.url(), html, complete);
+		}
+
+		@Override
+		public LoadedPage look() throws PortalStoppedException, InterruptedException {
+			return onThread(() -> {
+				// A click may just be loading the next page, which has no content yet.
+				page.waitForLoadState(LoadState.DOMCONTENTLOADED);
+				return check(200, true);
+			});
+		}
+
+		@Override
+		public void click(String selector) throws PortalStoppedException, InterruptedException {
+			onThread(() -> {
+				only(selector).click(new Locator.ClickOptions().setTimeout(elementTimeoutMs));
+				return null;
+			});
+		}
+
+		@Override
+		public void type(String selector, String text) throws PortalStoppedException, InterruptedException {
+			onThread(() -> {
+				only(selector).fill(text, new Locator.FillOptions().setTimeout(elementTimeoutMs));
+				return null;
+			});
+		}
+
+		private Locator only(String selector) throws PortalStoppedException {
+			Locator visible = page.locator("css=" + selector).locator("visible=true");
+			if (visible.count() != 1) {
+				throw new PortalStoppedException("The page looks different than expected.");
+			}
+			return visible;
+		}
+
+		/** In the folder of the profile, which is private already. The next one replaces it. */
+		@Override
+		public void keepPage() throws PortalStoppedException, InterruptedException {
+			onThread(() -> {
+				try {
+					Files.writeString(profile.resolve(KEPT_PAGE), page.content());
 				}
-				Optional<String> reason = PortalGate.reasonToStop((response != null) ? response.status() : 200, page.url(),
-						html, complete);
-				if (reason.isPresent()) {
-					throw new PortalStoppedException(reason.get());
+				catch (IOException ex) {
+					log.warn("The page could not be kept", ex);
 				}
-				return new LoadedPage(page.url(), html, complete);
+				return null;
 			});
 		}
 

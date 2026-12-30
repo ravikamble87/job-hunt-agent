@@ -33,6 +33,9 @@ abstract class PortalBrowserContractTest {
 		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		site = "http://127.0.0.1:" + server.getAddress().getPort();
 		page("/jobs", 200, "<div id='late'></div><script>setTimeout(() => late.innerHTML = '<b class=job>Lead</b>', 200)</script>");
+		page("/form", 200, "<button id=go onclick='setTimeout(() => out.innerText = field.innerText, 100)'>Go</button>"
+				+ "<div id=field contenteditable=true>old</div><p id=out></p><i class=two>1</i><i class=two>2</i>"
+				+ "<button id=hidden style='display:none'>No</button>");
 		page("/empty", 200, "<p>Nothing</p>");
 		page("/captcha", 200, "<p>Are you a human?</p>");
 		page("/refused", 403, "<p>No</p>");
@@ -57,6 +60,22 @@ abstract class PortalBrowserContractTest {
 			assertThat(page.complete()).isTrue();
 			assertThat(page.html()).contains("Lead");
 			assertThat(tab.load(site + "/empty", ".job").complete()).isFalse();
+		}
+	}
+
+	@Test
+	void clicksAndTypesOnlyWhereItIsClear() throws Exception {
+		try (ApplyTab tab = browser().openTabToApply(site)) {
+			tab.load(site + "/form", "#go");
+			tab.type("#field", "Twelve \"years\"");
+			tab.click("#go");
+			for (int i = 0; i < 50 && !tab.look().html().contains("<p id=\"out\">Twelve"); i++) {
+				Thread.sleep(50);
+			}
+			assertThat(tab.look().html()).contains("<p id=\"out\">Twelve");
+			for (String selector : List.of(".two", "#hidden", "#missing")) {
+				assertThatExceptionOfType(PortalStoppedException.class).isThrownBy(() -> tab.click(selector));
+			}
 		}
 	}
 

@@ -6,4 +6,6 @@ interface PortalBrowser {
 	/** The tab only opens pages of this portal. */
 	PortalTab openTab(String portalUrl) throws PortalStoppedException, InterruptedException;
 
+	ApplyTab openTabToApply(String portalUrl) throws PortalStoppedException, InterruptedException;
+
 }

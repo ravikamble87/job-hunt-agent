@@ -137,7 +137,7 @@ class TrackerImportServiceTest {
 	}
 
 	private TrackerImportService service(String path) {
-		PathSettings paths = new PathSettings(folder.toString(), path, "a", "r", "c", ".", "o", "w", "b");
+		PathSettings paths = new PathSettings(folder.toString(), path, "a", "r", "c", ".", "o", "w", "b", null);
 		return new TrackerImportService(paths, new TrackerWorkbookReader(), repository,
 				transaction);
 	}

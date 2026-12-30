@@ -50,6 +50,9 @@ jobhunt:
     agent-work: agent-work
     # The Chrome profile for the portals. It will hold your sign-ins: never copy or share it.
     chrome-profile: chrome-profile
+    # Optional: a folder with <portal>/shortlisted-jobs.csv, written by other tools. Jobs with the
+    # status "applied" there are never applied to again.
+    #applied-lists: applied-lists
 
   run:
     # Portals that are worked on at the same time. Inside a portal it is always one job at a time.

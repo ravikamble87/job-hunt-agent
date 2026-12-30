@@ -19,6 +19,7 @@ import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.JobDecision;
+import com.jobhuntagent.domain.PortalRunPurpose;
 import com.jobhuntagent.domain.PortalRunStatus;
 import com.jobhuntagent.domain.PosterType;
 import com.jobhuntagent.domain.ScoredBy;
@@ -264,14 +265,15 @@ class PortalSearchTest {
 
 	@Test
 	void aSearchThatWasCutOffIsClosedAtTheNextStart() {
-		runs.start("alpha");
+		runs.start("alpha", PortalRunPurpose.SEARCH);
 		runs.closeAbandoned();
 
-		assertThat(runs.start("alpha")).isPresent();
+		assertThat(runs.start("alpha", PortalRunPurpose.SEARCH)).isPresent();
 	}
 
 	@ParameterizedTest
 	@CsvSource({ "ck_portal_run_status, com.jobhuntagent.domain.PortalRunStatus",
+			"ck_portal_run_purpose, com.jobhuntagent.domain.PortalRunPurpose",
 			"ck_job_posting_decision, com.jobhuntagent.domain.JobDecision",
 			"ck_portal_run_event_kind, com.jobhuntagent.domain.RunEventKind" })
 	void valuesInTheDatabaseMatchTheJavaEnums(String constraint, Class<? extends Enum<?>> type) {
@@ -288,7 +290,19 @@ class PortalSearchTest {
 	}
 
 	private PortalSearch search(List<PortalSettings> portals, FakeAgent... agents) {
-		PortalBrowser browser = url -> Mockito.mock(PortalTab.class);
+		PortalBrowser browser = new PortalBrowser() {
+
+			@Override
+			public PortalTab openTab(String portalUrl) {
+				return Mockito.mock(PortalTab.class);
+			}
+
+			@Override
+			public ApplyTab openTabToApply(String portalUrl) {
+				throw new AssertionError("Searching must not be able to click");
+			}
+
+		};
 		return new PortalSearch(List.of(agents), browser, runs, postings, scorer, slowScorer, portals, 2,
 				clock, length -> {
 					pauses.incrementAndGet();

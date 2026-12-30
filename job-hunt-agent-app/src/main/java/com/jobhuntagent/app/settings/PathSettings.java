@@ -17,7 +17,7 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 		@DefaultValue("candidate-answers.yaml") @NotBlank String candidateAnswers,
 		@DefaultValue(".") @NotBlank String profile, @DefaultValue("output") @NotBlank String output,
 		@DefaultValue("agent-work") @NotBlank String agentWork,
-		@DefaultValue("chrome-profile") @NotBlank String chromeProfile) {
+		@DefaultValue("chrome-profile") @NotBlank String chromeProfile, String appliedLists) {
 
 	public Path trackerFile() {
 		return resolve(tracker);
@@ -45,6 +45,11 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 	/** The profile of the browser that visits the portals. Holds sign-ins, so it is as secret as a password. */
 	public Path chromeProfileFolder() {
 		return resolve(chromeProfile);
+	}
+
+	/** Lists of applications that other tasks made, one folder per portal. Null if there are none. */
+	public Path appliedListsFolder() {
+		return (appliedLists == null || appliedLists.isBlank()) ? null : resolve(appliedLists);
 	}
 
 	private Path resolve(String path) {

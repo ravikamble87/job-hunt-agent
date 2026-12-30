@@ -1,0 +1,216 @@
+package com.jobhuntagent.app.sweep;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+import com.jobhuntagent.app.answers.ScreeningAnswers.Answer;
+import com.jobhuntagent.app.answers.ScreeningAnswers.Known;
+import com.jobhuntagent.app.answers.ScreeningAnswers.Unknown;
+import com.jobhuntagent.app.answers.ScreeningQuestion;
+import com.jobhuntagent.app.run.RunEvents;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * Naukri sends the application with the click on "Apply", or first asks questions in a chat
+ * at the side. The buttons were seen on the live site without a sign-in. The chat and the
+ * confirmation were not, so everything that is not recognized for certain ends as
+ * {@link Unclear} or is left to the user.
+ */
+@Component
+class NaukriApplier implements PortalApplier {
+
+	static final String APPLY = "#apply-button";
+
+	static final String SIGNED_OUT = "#continue-with-google-button, #login_Layer";
+
+	static final String ALREADY_APPLIED = "#already-applied, .already-applied";
+
+	static final String CHAT = "[class*=chatbot_Drawer]";
+
+	static final String CHAT_QUESTION = ".botMsg";
+
+	static final String CHAT_TEXT = "[class*=chatbot_Drawer] [contenteditable=true]";
+
+	static final String CHAT_SEND = "[class*=chatbot_Drawer] .sendMsg";
+
+	private static final Pattern CONFIRMED = Pattern.compile(
+			"you have successfully applied|successfully applied to|application (has been |was )?(sent|submitted) successfully",
+			Pattern.CASE_INSENSITIVE);
+
+	private static final int MOST_QUESTIONS = 15;
+
+	private static final int LOOKS = 30;
+
+	private final Duration betweenLooks;
+
+	@Autowired
+	NaukriApplier() {
+		this(Duration.ofMillis(500));
+	}
+
+	NaukriApplier(Duration betweenLooks) {
+		this.betweenLooks = betweenLooks;
+	}
+
+	@Override
+	public String portal() {
+		return "naukri";
+	}
+
+	@Override
+	public Preparation prepare(ApplyTab tab, String url) throws PortalStoppedException, InterruptedException {
+		tab.load(url, NaukriAgent.JOB_DATA);
+		// The page first comes as for a visitor, and scripts then fill in who is signed in.
+		Document page = null;
+		for (int i = 0; i < 6; i++) {
+			Thread.sleep(betweenLooks);
+			page = Jsoup.parse(tab.look().html());
+		}
+		if (page.selectFirst(SIGNED_OUT) != null) {
+			throw new PortalStoppedException("You are not signed in to Naukri. Run scripts\\sign-in.ps1 once, then try again.");
+		}
+		if (page.selectFirst(ALREADY_APPLIED) != null) {
+			return new Applied();
+		}
+		if (page.selectFirst("#company-site-button") != null) {
+			return new LeftToUser("One applies on the website of the company.");
+		}
+		return (page.select(APPLY).size() == 1) ? new Ready()
+				: new LeftToUser("I found no button to apply. Perhaps the job is closed.");
+	}
+
+	@Override
+	public Result submit(ApplyTab tab, String url, Function<ScreeningQuestion, Answer> answers, RunEvents events)
+			throws PortalStoppedException, InterruptedException {
+		if (confirmed(Jsoup.parse(tab.look().html()))) {
+			return new LeftToUser("The page speaks of an application already, so I could not tell whether mine was sent.");
+		}
+		tab.click(APPLY);
+		int seen = 0;
+		for (int i = 0; i <= MOST_QUESTIONS; i++) {
+			int before = seen;
+			Optional<Document> next = await(tab, page -> confirmed(page) || page.select(CHAT_QUESTION).size() > before
+					&& question(page).isPresent());
+			if (next.isEmpty()) {
+				if (i == 0 && Jsoup.parse(tab.look().html()).selectFirst(CHAT) != null) {
+					tab.keepPage();
+					return leave(tab, url, "It asks something in a way that I do not understand.");
+				}
+				return checkAgain(tab, url, "Naukri did not say whether the application was sent.");
+			}
+			if (confirmed(next.get())) {
+				return new Applied();
+			}
+			seen = next.get().select(CHAT_QUESTION).size();
+			ScreeningQuestion question = question(next.get()).orElseThrow();
+			switch (answers.apply(question)) {
+				case Unknown unknown -> {
+					events.detail("I do not know the answer to a question.",
+							Map.of("question", question.text(), "why", unknown.reason()));
+					return leave(tab, url, "It asks: \"" + question.text() + "\" (" + unknown.reason() + ")");
+				}
+				case Known known -> {
+					// Before it is sent, so that the journal has it whatever happens next.
+					events.detail("I answered a question.", Map.of("question", question.text(), "answer", known.value()));
+					give(tab, next.get(), question, known.value());
+				}
+			}
+		}
+		return leave(tab, url, "It asks more than " + MOST_QUESTIONS + " questions.");
+	}
+
+	/** Empty while the chat is still writing, or if it wants something else than one answer. */
+	private static Optional<ScreeningQuestion> question(Document page) {
+		Element last = page.select(CHAT_QUESTION).last();
+		if (last == null || page.selectFirst(CHAT) == null || last.text().isBlank()) {
+			return Optional.empty();
+		}
+		String text = last.text().strip();
+		Elements choices = page.select(CHAT + " input[type=radio]");
+		boolean typed = !page.select(CHAT_TEXT).isEmpty();
+		boolean other = !page.select(CHAT + " input:not([type=radio]):not([type=hidden]), " + CHAT + " select").isEmpty();
+		// Choices of an earlier question may still be there; they would be mixed up.
+		boolean mixed = choices.stream().map(choice -> choice.attr("name")).distinct().count() > 1;
+		if (other || mixed || typed != choices.isEmpty()) {
+			return Optional.empty();
+		}
+		if (typed) {
+			return Optional.of(ScreeningQuestion.text(text));
+		}
+		List<String> options = new ArrayList<>();
+		for (Element choice : choices) {
+			label(page, choice).ifPresent(label -> options.add(label.text().strip()));
+		}
+		// An option that cannot be read could be the right one.
+		return (options.size() == choices.size()) ? Optional.of(ScreeningQuestion.choice(text, options)) : Optional.empty();
+	}
+
+	private static Optional<Element> label(Document page, Element choice) {
+		return page.select(CHAT + " label[for]").stream().filter(label -> label.attr("for").equals(choice.id())).findFirst();
+	}
+
+	private static void give(ApplyTab tab, Document page, ScreeningQuestion question, String answer)
+			throws PortalStoppedException, InterruptedException {
+		if (question.kind() == ScreeningQuestion.Kind.CHOICE) {
+			String id = page.select(CHAT + " input[type=radio]")
+				.stream()
+				.filter(choice -> label(page, choice).filter(label -> label.text().strip().equals(answer)).isPresent())
+				.map(Element::id)
+				.findFirst()
+				.orElseThrow();
+			tab.click(CHAT + " label[for=\"" + id.replace("\\", "\\\\").replace("\"", "\\\"") + "\"]");
+		}
+		else {
+			tab.type(CHAT_TEXT, answer);
+		}
+		tab.click(CHAT_SEND);
+	}
+
+	private static boolean confirmed(Document page) {
+		// Not inside the chat, which says things like "answer to successfully apply".
+		Document outside = page.clone();
+		outside.select(CHAT).remove();
+		outside.select("script, style").remove();
+		return outside.selectFirst(ALREADY_APPLIED) != null || CONFIRMED.matcher(outside.text()).find();
+	}
+
+	/** Leaves the chat. Nothing was sent only if the page still offers to apply. */
+	private Result leave(ApplyTab tab, String url, String reason) throws PortalStoppedException, InterruptedException {
+		return switch (prepare(tab, url)) {
+			case Ready ready -> new LeftToUser(reason);
+			case Applied applied -> applied;
+			case LeftToUser other -> new Unclear(reason + " Afterwards the page looked different.");
+		};
+	}
+
+	/** The button to apply can be there for a while after the click, so it proves nothing here. */
+	private Result checkAgain(ApplyTab tab, String url, String reason) throws PortalStoppedException, InterruptedException {
+		tab.keepPage();
+		return (prepare(tab, url) instanceof Applied applied) ? applied : new Unclear(reason);
+	}
+
+	private Optional<Document> await(ApplyTab tab, Predicate<Document> expected)
+			throws PortalStoppedException, InterruptedException {
+		for (int i = 0; i < LOOKS; i++) {
+			Document page = Jsoup.parse(tab.look().html());
+			if (expected.test(page)) {
+				return Optional.of(page);
+			}
+			Thread.sleep(betweenLooks);
+		}
+		return Optional.empty();
+	}
+
+}
