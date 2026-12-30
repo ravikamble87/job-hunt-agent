@@ -23,7 +23,7 @@ An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring 
 | Area | Technology |
 | --- | --- |
 | Language and framework | Java 21, Spring Boot 4.1, Spring AI 2 |
-| Data | PostgreSQL 17 with pgvector, Flyway migrations, Spring Data JDBC |
+| Data | PostgreSQL 15, Flyway migrations, Spring Data JDBC |
 | AI models | Claude (Anthropic / Amazon Bedrock) in production; Ollama (`qwen2.5:7b`, `nomic-embed-text`) locally |
 | Security | Spring Security: Google login (OpenID Connect) for one account, token for the run trigger |
 | Testing | JUnit 5, Testcontainers |
@@ -54,7 +54,7 @@ job-hunt-agent/
 git clone https://github.com/ravikamble87/job-hunt-agent.git
 cd job-hunt-agent
 
-# Build and run tests (Testcontainers starts PostgreSQL with pgvector)
+# Build and run tests (Testcontainers starts PostgreSQL)
 ./mvnw -B clean verify
 
 # Build the container image
@@ -62,6 +62,8 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 ```
 
 ### Start the app and the daily run
+
+> Being moved away from Docker: `scripts/setup-postgres.ps1` and `private/settings.yaml` are ready, `run-daily.ps1` follows. Until then the steps below do not work with the current code.
 
 1. Copy `deploy/.env.example` to `deploy/.env` (gitignored) and fill it in:
 
@@ -115,15 +117,17 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Security](docs/dev-log/2026-12-19-phase-1-security.md): Google login for one account, and a token that can only trigger runs
 - [Phase 1 summary](docs/dev-log/2026-12-19-phase-1-summary.md): what was built, the checklist, and where Phase 2 starts
 - [Run viewer](docs/dev-log/2026-12-20-phase-2-run-viewer.md): an event journal and a simple live page over Server-Sent Events
+- [Local setup](docs/dev-log/2026-12-30-phase-2-local-setup.md): one private settings file, and native PostgreSQL 15 instead of Docker
 
 ## Architecture decisions
 
 - [ADR 0001](docs/adr/0001-jdbc-over-jpa.md): JDBC instead of JPA for persistence
 - [ADR 0002](docs/adr/0002-spring-ai-over-langchain4j.md): Spring AI instead of LangChain4j
-- [ADR 0003](docs/adr/0003-pgvector-in-postgres.md): embeddings in PostgreSQL with pgvector
+- [ADR 0003](docs/adr/0003-pgvector-in-postgres.md): embeddings in PostgreSQL with pgvector (superseded by 0007)
 - [ADR 0004](docs/adr/0004-propose-only.md): the agent proposes, the user decides
 - [ADR 0005](docs/adr/0005-hybrid-browser-automation.md): APIs first, read-only browser automation for LinkedIn
 - [ADR 0006](docs/adr/0006-utc-jvm-business-dates-in-india.md): JVM in UTC, business dates in India
+- [ADR 0007](docs/adr/0007-postgresql-15-without-pgvector.md): native PostgreSQL 15, without pgvector for now
 
 ## Author
 

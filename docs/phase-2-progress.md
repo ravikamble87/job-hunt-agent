@@ -3,6 +3,7 @@
 ## Done
 
 - Run viewer: [dev log](dev-log/2026-12-20-phase-2-run-viewer.md)
+- Local setup, first part: [dev log](dev-log/2026-12-30-phase-2-local-setup.md)
 
 ## Next
 
