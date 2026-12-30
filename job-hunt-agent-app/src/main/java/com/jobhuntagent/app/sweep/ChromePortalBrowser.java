@@ -167,7 +167,9 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 				case PortalStoppedException stopped -> throw stopped;
 				case PlaywrightException failed -> {
 					log.warn("The browser had a problem", failed);
-					throw new PortalStoppedException("The browser had a problem, or was closed. " + firstLine(failed));
+					String problem = firstLine(failed);
+					throw new PortalStoppedException(problem.contains("has been closed") ? "The Chrome window of the app was closed."
+							: "The browser had a problem. " + problem);
 				}
 				default -> throw new IllegalStateException(ex.getCause());
 			}

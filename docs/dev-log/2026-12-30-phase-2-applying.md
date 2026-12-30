@@ -35,7 +35,7 @@
 | --- | --- | --- | --- |
 | 1 | Naukri answered "Access Denied" to a look at a job page during development | The look used a Chrome without a window | Accepted, not worked around. The app itself uses a visible window |
 | 2 | A job that another tool had applied to was still offered | The lists name the same cities in another order, and only the first one counts for the comparison | The id of the posting in the link is compared as well |
-| 3 | The first live try found no button to apply, although there was one | Not known yet; the button was only ever seen without a sign-in | The page is now kept also before the click, and the portal stops instead of opening the next job |
+| 3 | The first live try found no button to apply, although there was one | With a sign-in there are two buttons with the same id, the second in a bar for scrolling, and only a single match is clicked | Only the button in the header of the job counts. The page is now kept also before the click, and the portal stops instead of opening the next job |
 
 ## Known limitations
 

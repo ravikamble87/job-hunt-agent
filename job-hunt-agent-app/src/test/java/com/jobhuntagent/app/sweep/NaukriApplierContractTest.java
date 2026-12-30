@@ -10,7 +10,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class NaukriApplierContractTest extends PortalApplierContractTest {
 
-	private static final String JOB = "<h1>Java Lead</h1><button id='apply-button'>Apply</button>";
+	private static final String JOB = "<section id='job_header'><h1>Java Lead</h1><button id='apply-button'>Apply</button>"
+			+ "</section><div class='sticky'><button id='apply-button'>Apply</button></div>";
 
 	private static final String CHAT = "<div class='chatbot_DrawerContentWrapper'><ul><li class='botMsg'>Answer to be successfully "
 			+ "applied to this job.</li><li class='botMsg'>%s</li></ul>%s<div class='sendMsg'>Save</div></div>";

@@ -24,14 +24,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Naukri sends the application with the click on "Apply", or first asks questions in a chat
- * at the side. The buttons were seen on the live site without a sign-in. The chat and the
- * confirmation were not, so everything that is not recognized for certain ends as
- * {@link Unclear} or is left to the user.
+ * at the side. The buttons were seen on the live site. The chat and the confirmation were
+ * not, so everything that is not recognized for certain ends as {@link Unclear} or is left to
+ * the user.
  */
 @Component
 class NaukriApplier implements PortalApplier {
 
-	static final String APPLY = "#apply-button";
+	/** A second button with the same id is in a bar that shows up while scrolling. */
+	static final String APPLY = "#job_header #apply-button";
 
 	static final String SIGNED_OUT = "#continue-with-google-button, #login_Layer";
 
