@@ -1,6 +1,6 @@
 # ADR 0004: The agent proposes, the user decides
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0009](0009-approve-then-act.md)
 **Date:** 2026-12-19 (the rule has applied since the start of the project)
 
 ## Context

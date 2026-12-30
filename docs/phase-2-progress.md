@@ -5,11 +5,11 @@
 - Run viewer: [dev log](dev-log/2026-12-20-phase-2-run-viewer.md)
 - Local setup without Docker: [dev log](dev-log/2026-12-30-phase-2-local-setup.md)
 - Language models: [dev log](dev-log/2026-12-30-phase-2-llm-gateways.md)
+- Target architecture: [document](architecture.md), [dev log](dev-log/2026-12-30-phase-2-target-architecture.md)
 
 ## Next
 
-1. `docs/architecture.md` and the ADRs for "approve, then act" and "PostgreSQL is the record".
-2. The morning sweep, Naukri first.
+The morning sweep, Naukri first, in `APPROVE_FIRST` mode.
 
 ## Agreed decisions
 

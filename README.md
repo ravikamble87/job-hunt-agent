@@ -4,12 +4,16 @@
 
 An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring AI 2**. It runs a daily routine: it checks email and calendar for the status of every application, finds new openings and hiring signals at target companies, researches each company and its likely hiring manager, and proposes the next actions on a dashboard.
 
-**It proposes; you decide.** The agent never applies, sends, connects or replies on its own. Every outward action is a draft you approve.
+**You approve, then it acts, within daily caps.** By default the agent applies only to jobs you have ticked, and no message goes to a person until you have approved its text. ([Why](docs/adr/0009-approve-then-act.md); applying and sending are not built yet.)
 
 > Status: **Phase 2 started.** The app imports target companies, loads the candidate profile, and runs, limits and resumes the daily run behind a Google login. The run can be watched live. Its eight steps are still placeholders with invented data: the AI features below come next. See the [build journal](docs/dev-log/).
 
 ## What it will do
 
+The target and what exists of it: [architecture](docs/architecture.md).
+
+- **Morning sweep** of job portals: search, score, apply to approved jobs, and list the ones to apply to by hand.
+- **Finding the right people** for the best jobs, with email drafts that you send.
 - **Daily run** once a day (run lock), in FULL or ACTIVE-ONLY mode. Started with one command; automatic starts come later.
 - **Status tracking** from Gmail and Calendar: interviews, assessments, rejections, follow-ups due.
 - **Signal discovery** from company careers pages before roles reach job portals.
@@ -41,6 +45,7 @@ job-hunt-agent/
 ├─ config-samples/             sample profile files and their format
 ├─ deploy/                     optional Docker Compose stack
 ├─ scripts/                    database setup, daily run and Git hooks
+├─ docs/architecture.md        the target architecture, and what of it is built
 ├─ docs/adr/                   architecture decision records: what was chosen and why
 ├─ docs/dev-log/               build journal: what was built, what broke, how it was fixed
 └─ .github/workflows/          CI pipeline
@@ -116,17 +121,21 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Run viewer](docs/dev-log/2026-12-20-phase-2-run-viewer.md): an event journal and a simple live page over Server-Sent Events
 - [Local setup](docs/dev-log/2026-12-30-phase-2-local-setup.md): one private settings file, and native PostgreSQL 15 instead of Docker
 - [Language models](docs/dev-log/2026-12-30-phase-2-llm-gateways.md): Claude, Ollama and Gemini behind one client with a ledger, a daily cap and pauses
+- [Target architecture](docs/dev-log/2026-12-30-phase-2-target-architecture.md): the sweep, the people search and the guardrails, written down before they are built
 
 ## Architecture decisions
 
 - [ADR 0001](docs/adr/0001-jdbc-over-jpa.md): JDBC instead of JPA for persistence
 - [ADR 0002](docs/adr/0002-spring-ai-over-langchain4j.md): Spring AI instead of LangChain4j
 - [ADR 0003](docs/adr/0003-pgvector-in-postgres.md): embeddings in PostgreSQL with pgvector (superseded by 0007)
-- [ADR 0004](docs/adr/0004-propose-only.md): the agent proposes, the user decides
+- [ADR 0004](docs/adr/0004-propose-only.md): the agent proposes, the user decides (superseded by 0009)
 - [ADR 0005](docs/adr/0005-hybrid-browser-automation.md): APIs first, read-only browser automation for LinkedIn
 - [ADR 0006](docs/adr/0006-utc-jvm-business-dates-in-india.md): JVM in UTC, business dates in India
 - [ADR 0007](docs/adr/0007-postgresql-15-without-pgvector.md): native PostgreSQL 15, without pgvector for now
 - [ADR 0008](docs/adr/0008-llm-without-an-api-key.md): language models without an API key
+- [ADR 0009](docs/adr/0009-approve-then-act.md): the user approves, then the agent acts, within caps
+- [ADR 0010](docs/adr/0010-postgresql-is-the-record.md): PostgreSQL is the record, Excel is a copy
+- [ADR 0011](docs/adr/0011-contact-data-and-email.md): contact data and emails to people
 
 ## Author
 

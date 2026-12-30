@@ -1,6 +1,6 @@
 # ADR 0005: Hybrid access to sources, with read-only browser automation for LinkedIn
 
-**Status:** Accepted
+**Status:** Accepted, except that LinkedIn is no longer read-only: see [ADR 0009](0009-approve-then-act.md)
 **Date:** 2026-12-19 (decision made; nothing is built yet)
 
 ## Context
