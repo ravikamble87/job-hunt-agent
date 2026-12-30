@@ -4,7 +4,7 @@ Starts the app if needed and triggers today's run. Needs no Docker.
 
 .DESCRIPTION
 Checks PostgreSQL, builds and starts the app in the background, triggers the run and opens
-the run viewer. Run it again after a failure to resume today's run. Settings come from
+the start page. A normal window is enough; no administrator rights are needed. Run it again after a failure to resume today's run. Settings come from
 private\settings.yaml; the logs are in %LOCALAPPDATA%\job-hunt-agent.
 Exit code 0: the run was started, resumed or already exists. 1: something went wrong.
 
@@ -15,7 +15,7 @@ Full runs all eight steps; ActiveOnly checks only processes that are already act
 Only MANUAL resumes an unfinished run. LOGON and SCHEDULE are for Task Scheduler, later.
 
 .PARAMETER NoBrowser
-Does not open the run viewer in the default browser.
+Does not open the start page in the default browser.
 
 .PARAMETER Stop
 Only stops the app that this script started. Do this after changing settings or code.
@@ -121,12 +121,26 @@ function Get-StartedApp {
         Where-Object { $_.CommandLine -and $_.CommandLine.Contains($jar) }
 }
 
+# Windows hides the command line of a program that was started as administrator.
+function Test-StartedAsAdministrator {
+    if (-not (Test-Path -LiteralPath $pidFile)) {
+        return $false
+    }
+    $id = [int] [IO.File]::ReadAllText($pidFile)
+    [bool] (Get-CimInstance Win32_Process -Filter "ProcessId = $id AND Name = 'java.exe'" |
+        Where-Object { -not $_.CommandLine })
+}
+
 function Stop-App {
     $app = Get-StartedApp
     if ($app) {
         Stop-Process -Id $app.ProcessId -Force
         Wait-Process -Id $app.ProcessId -Timeout 30 -ErrorAction SilentlyContinue
         Write-Log 'The app was stopped.'
+    }
+    elseif (Test-StartedAsAdministrator) {
+        # The file with the process id stays, for the next attempt.
+        throw 'The app was started from an administrator window. Run this command again in such a window.'
     }
     else {
         Write-Log 'No app started by this script is running.'
@@ -222,11 +236,11 @@ try {
         Write-Log "Nothing started: run $($run.runId) for $($run.runDate) already exists."
     }
     # Not 127.0.0.1: Google only accepts the host name in the registered redirect URI.
-    $viewerUrl = "http://localhost:$port/run/today"
-    Write-Log "Watch the run at $viewerUrl"
+    $startUrl = "http://localhost:$port/"
+    Write-Log "Open $startUrl"
     if (-not $NoBrowser) {
         try {
-            Start-Process $viewerUrl
+            Start-Process $startUrl
         }
         catch {
             # The run itself is fine, and the address is printed above.
