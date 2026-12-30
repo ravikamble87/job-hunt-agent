@@ -19,6 +19,7 @@ Two rules shape everything:
 | Tracker import, candidate profile, Google login | Built |
 | Daily run with resume, event journal, live run viewer | Built; its eight steps are placeholders |
 | Access to Claude, Ollama and Gemini, with ledger and daily cap | Built; not used by a step yet |
+| Morning sweep: job table, claims against double applications, caps | Built; nothing uses them yet |
 | Morning sweep: portals, scoring, applying | Planned, next; Naukri first |
 | Jobs page, export, tracker copy | Planned, with the sweep |
 | Finding people | Planned |
@@ -102,7 +103,7 @@ flowchart LR
 | Pause | After a limit or a missing sign-in the AI pauses; nothing crashes | Built |
 | Checker | Rules check every output; a different model judges a sample, and everything that goes to a person. No model grades its own work | Planned |
 | Gates | A portal stops at a captcha, one-time password, login or warning page, and the others go on. No attempt to get around it | Planned |
-| Caps | Per portal, in total, and for LinkedIn invitations and messages | Settings built, enforcement planned |
+| Caps | Per portal, in total, and for LinkedIn invitations and messages | Applications built; LinkedIn planned |
 | Sign-ins | The browser profile holds them; the app never sees a portal password | Planned |
 
 Text from job pages and emails is untrusted everywhere. It can contain instructions, so it is passed to models as data, and whatever comes back is checked before use.

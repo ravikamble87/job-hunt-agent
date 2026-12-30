@@ -6,10 +6,15 @@
 - Local setup without Docker: [dev log](dev-log/2026-12-30-phase-2-local-setup.md)
 - Language models: [dev log](dev-log/2026-12-30-phase-2-llm-gateways.md)
 - Target architecture: [document](architecture.md), [dev log](dev-log/2026-12-30-phase-2-target-architecture.md)
+- Morning sweep, step 1, jobs, claims and caps: [dev log](dev-log/2026-12-30-phase-2-claims-and-caps.md)
 
 ## Next
 
-The morning sweep, Naukri first, in `APPROVE_FIRST` mode.
+The morning sweep, Naukri first, in `APPROVE_FIRST` mode:
+
+1. Scoring and screening answers.
+2. The browser and the Naukri steps, search only.
+3. The page with tick boxes, then applying, export and the tracker copy.
 
 ## Agreed decisions
 

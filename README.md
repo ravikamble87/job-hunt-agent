@@ -122,6 +122,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Local setup](docs/dev-log/2026-12-30-phase-2-local-setup.md): one private settings file, and native PostgreSQL 15 instead of Docker
 - [Language models](docs/dev-log/2026-12-30-phase-2-llm-gateways.md): Claude, Ollama and Gemini behind one client with a ledger, a daily cap and pauses
 - [Target architecture](docs/dev-log/2026-12-30-phase-2-target-architecture.md): the sweep, the people search and the guardrails, written down before they are built
+- [Claims and caps](docs/dev-log/2026-12-30-phase-2-claims-and-caps.md): no job applied to twice and no daily cap exceeded, guaranteed by the database
 
 ## Architecture decisions
 
