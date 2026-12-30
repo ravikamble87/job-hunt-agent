@@ -2,8 +2,6 @@
 -- Conventions: bigint identity keys, timestamptz for all instants, varchar + CHECK for
 -- enum-like columns (values mirror the Java enums in job-hunt-agent-domain).
 
-CREATE EXTENSION IF NOT EXISTS vector;
-
 -- One row per daily run; the UNIQUE run_date is the once-a-day run lock.
 CREATE TABLE daily_run (
     id             bigint GENERATED ALWAYS AS IDENTITY,

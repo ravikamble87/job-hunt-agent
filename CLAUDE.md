@@ -22,7 +22,7 @@ Run everything from the repository root; the modules depend on the parent POM an
 # Container image (the build context is the root, not the app module)
 docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 
-# Local infrastructure: Postgres/pgvector, Redis, Grafana LGTM (copy deploy/.env.example to deploy/.env first)
+# Optional: PostgreSQL in Docker instead of the native one (copy deploy/.env.example to deploy/.env first)
 docker compose -f deploy/docker-compose.yaml up -d
 
 # Build and start the app in Compose and trigger today's run (PowerShell)
@@ -69,7 +69,7 @@ Packages in the app module:
 - **The JVM runs in UTC everywhere.** Instants are `timestamptz`, converted to IST only for display. On Windows the JVM otherwise reports `Asia/Calcutta`, which PostgreSQL rejects (`invalid value for parameter "TimeZone"`). Surefire and the Dockerfile already set the flag; IDE and manual runs must set it themselves.
 - **SQL style:** `bigint` identity keys and explicitly named constraints and indexes (`pk_`, `fk_`, `uq_`, `ck_`, `ix_`).
 - **New Maven modules** must also be added to the Dockerfile, which copies each module's `pom.xml` and `src/` individually.
-- **The Postgres image** (`pgvector/pgvector:pg17`) is set in both `TestcontainersConfiguration` and `deploy/docker-compose.yaml`; keep them the same.
+- **The Postgres image** (`postgres:15`, the version on the laptop) is set in both `TestcontainersConfiguration` and `deploy/docker-compose.yaml`; keep them the same.
 - **Dev log:** `docs/dev-log/YYYY-MM-DD-phase-N-<topic>.md` records what was set up, issues with root cause and fix, and decisions. The README links each entry. Look here for the reasons behind existing choices.
 - **Commit messages** follow Conventional Commits with a scope, e.g. `feat(db): ...`, `build(deploy): ...`.
 
@@ -86,7 +86,8 @@ Packages in the app module:
 ## Rules the code does not show yet
 - Business dates (run_date, due dates, "today") are in Asia/Kolkata, computed from an
   injected java.time.Clock. Never call LocalDate.now() without a clock or zone.
-- Flyway migrations are immutable once applied: add V2, V3..., never edit V1.
+- Flyway migrations are immutable once applied: add V5, V6..., never edit an old one. (V1 was changed once, before
+  the first native database existed: ADR 0007.)
 - Tests for an interface are contract tests named after it (RunTrigger -> RunTriggerContractTest),
   so any implementation can run them. Use Testcontainers, not H2.
 - Concurrency guarantees come from the database (unique constraints, ON CONFLICT),

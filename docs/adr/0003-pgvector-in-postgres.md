@@ -1,6 +1,6 @@
 # ADR 0003: Store embeddings in PostgreSQL with pgvector
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0007](0007-postgresql-15-without-pgvector.md)
 **Date:** 2026-12-19 (written after the fact; V1 of the schema creates the extension)
 
 ## Context
