@@ -3,6 +3,13 @@
 # the module folder.
 JOBHUNT_SETTINGS_FILE: ../config-samples/settings.example.yaml
 
+# Many contexts are open at the same time, and a local PostgreSQL allows 100 connections.
+spring:
+  datasource:
+    hikari:
+      minimum-idle: 1
+      idle-timeout: 10000
+
 jobhunt:
   login:
     allowed-email: allowed@example.com

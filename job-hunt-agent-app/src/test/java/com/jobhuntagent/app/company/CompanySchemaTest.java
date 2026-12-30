@@ -59,7 +59,8 @@ class CompanySchemaTest {
 	@ParameterizedTest
 	@MethodSource("enumColumns")
 	void checkConstraintMatchesTheJavaEnum(String constraint, Class<? extends Enum<?>> enumType) {
-		String definition = jdbcClient.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name")
+		String definition = jdbcClient.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name"
+					+ " AND connamespace = current_schema()::regnamespace")
 			.param("name", constraint)
 			.query(String.class)
 			.single();

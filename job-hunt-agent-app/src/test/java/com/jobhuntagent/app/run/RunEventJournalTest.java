@@ -75,7 +75,8 @@ class RunEventJournalTest {
 	@Test
 	void kindsInTheDatabaseMatchTheJavaEnum() {
 		String definition = jdbcClient
-			.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_run_event_kind'")
+			.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'ck_run_event_kind'"
+					+ " AND connamespace = current_schema()::regnamespace")
 			.query(String.class)
 			.single();
 
