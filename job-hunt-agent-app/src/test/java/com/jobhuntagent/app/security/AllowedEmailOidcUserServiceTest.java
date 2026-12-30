@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -34,11 +33,6 @@ class AllowedEmailOidcUserServiceTest {
 		assertThatExceptionOfType(OAuth2AuthenticationException.class)
 			.isThrownBy(() -> serviceReturning(user(email, verified)).loadUser(null))
 			.withMessageContaining("not allowed");
-	}
-
-	@Test
-	void propertiesDoNotPrintTheToken() {
-		assertThat(new SecurityProperties("allowed@example.com", "secret").toString()).doesNotContain("secret");
 	}
 
 	private static AllowedEmailOidcUserService serviceReturning(OidcUser user) {

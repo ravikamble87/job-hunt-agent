@@ -54,11 +54,7 @@ class ProfileLoader {
 		this.validator = validator;
 	}
 
-	CandidateProfile load(String configDir) {
-		if (configDir == null || configDir.isBlank()) {
-			throw new InvalidProfileException("PROFILE_CONFIG_DIR is not set");
-		}
-		Path folder = Path.of(configDir).toAbsolutePath().normalize();
+	CandidateProfile load(Path folder) {
 		ProfileFacts facts = read(folder.resolve(FACTS_FILE), ProfileFacts.class);
 		KeywordBank bank = read(folder.resolve(KEYWORDS_FILE), KeywordBank.class);
 

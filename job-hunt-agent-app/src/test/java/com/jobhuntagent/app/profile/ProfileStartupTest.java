@@ -1,9 +1,9 @@
 package com.jobhuntagent.app.profile;
 
+import com.jobhuntagent.app.settings.PathSettings;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
@@ -20,22 +20,25 @@ class ProfileStartupTest {
 
 	@Test
 	void startsWithValidFiles() {
-		contextRunner.withPropertyValues("app.profile.config-dir=../config-samples")
+		contextRunner.withBean(PathSettings.class, () -> paths("../config-samples"))
 			.run(context -> assertThat(context).hasNotFailed().hasSingleBean(CandidateProfile.class));
 	}
 
 	@Test
 	void doesNotStartWithoutAFolderAndSaysWhatToDo() {
-		contextRunner.run(context -> {
+		contextRunner.withBean(PathSettings.class, () -> paths("no-such-folder")).run(context -> {
 			assertThat(context).hasFailed();
 			FailureAnalysis analysis = new InvalidProfileFailureAnalyzer().analyze(context.getStartupFailure());
-			assertThat(analysis.getDescription()).contains("PROFILE_CONFIG_DIR is not set");
+			assertThat(analysis.getDescription()).contains("File not found");
 			assertThat(analysis.getAction()).contains("config-samples/README.md");
 		});
 	}
 
+	private static PathSettings paths(String folder) {
+		return new PathSettings(folder, "t", "a", "r", "c", ".", "w");
+	}
+
 	@Configuration(proxyBeanMethods = false)
-	@EnableConfigurationProperties(ProfileProperties.class)
 	@Import({ ProfileConfig.class, ProfileLoader.class })
 	static class TestConfig {
 

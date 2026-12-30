@@ -1,9 +1,7 @@
 package com.jobhuntagent.app.tracker;
 
-import java.nio.file.Path;
-
+import com.jobhuntagent.app.settings.PathSettings;
 import com.jobhuntagent.app.tracker.CompanyImportRepository.UpsertResult;
-import com.jobhuntagent.app.tracker.TrackerFileException.Reason;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
@@ -12,7 +10,7 @@ import org.springframework.transaction.support.TransactionOperations;
 @Service
 class TrackerImportService {
 
-	private final TrackerProperties properties;
+	private final PathSettings paths;
 
 	private final TrackerWorkbookReader reader;
 
@@ -20,20 +18,17 @@ class TrackerImportService {
 
 	private final TransactionOperations transaction;
 
-	TrackerImportService(TrackerProperties properties, TrackerWorkbookReader reader, CompanyImportRepository repository,
+	TrackerImportService(PathSettings paths, TrackerWorkbookReader reader, CompanyImportRepository repository,
 			TransactionOperations transaction) {
-		this.properties = properties;
+		this.paths = paths;
 		this.reader = reader;
 		this.repository = repository;
 		this.transaction = transaction;
 	}
 
 	ImportReport importTracker(boolean dryRun) {
-		if (properties.xlsxPath() == null || properties.xlsxPath().isBlank()) {
-			throw new TrackerFileException(Reason.MISSING, "TRACKER_XLSX_PATH is not set");
-		}
 		// Read before the transaction starts, so no connection is held during file work.
-		TrackerContent content = reader.read(Path.of(properties.xlsxPath()));
+		TrackerContent content = reader.read(paths.trackerFile());
 		return transaction.execute(status -> {
 			// A dry run does the same writes and undoes them, so its report cannot differ from
 			// what a real import would do.

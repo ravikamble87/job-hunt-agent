@@ -1,2 +1,4 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
-com.jobhuntagent.app.profile.InvalidProfileFailureAnalyzer
+com.jobhuntagent.app.profile.InvalidProfileFailureAnalyzer,\
+com.jobhuntagent.app.settings.InvalidSettingsFailureAnalyzer,\
+com.jobhuntagent.app.settings.MissingSettingsFailureAnalyzer

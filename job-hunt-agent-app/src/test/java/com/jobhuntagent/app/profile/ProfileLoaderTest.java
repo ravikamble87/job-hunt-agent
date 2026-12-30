@@ -46,7 +46,7 @@ class ProfileLoaderTest {
 
 	@Test
 	void loadsTheSampleFiles() {
-		CandidateProfile profile = loader.load(SAMPLES.toString());
+		CandidateProfile profile = loader.load(SAMPLES);
 
 		assertThat(profile.name()).isEqualTo("Alex Example");
 		assertThat(profile.approvedTitles()).containsExactly("Technical Lead", "Principal Engineer");
@@ -97,7 +97,7 @@ class ProfileLoaderTest {
 		replace(ProfileLoader.FACTS_FILE, "name: Alex Example", "name: ''");
 		replace(ProfileLoader.KEYWORDS_FILE, "name: PostgreSQL", "name: ''");
 
-		assertThatExceptionOfType(InvalidProfileException.class).isThrownBy(() -> loader.load(folder.toString()))
+		assertThatExceptionOfType(InvalidProfileException.class).isThrownBy(() -> loader.load(folder))
 			.withMessageContaining("profile-facts.yaml: name must not be blank")
 			.withMessageContaining("keyword-bank.yaml: skills[2].name must not be blank");
 	}
@@ -117,12 +117,10 @@ class ProfileLoaderTest {
 	}
 
 	@Test
-	void rejectsAMissingFileAndAnUnsetFolder() throws IOException {
+	void rejectsAMissingFile() throws IOException {
 		Files.delete(folder.resolve(ProfileLoader.KEYWORDS_FILE));
 
 		assertInvalid("File not found");
-		assertThatExceptionOfType(InvalidProfileException.class).isThrownBy(() -> loader.load(""))
-			.withMessageContaining("PROFILE_CONFIG_DIR is not set");
 	}
 
 	// Windows PowerShell 5 puts a byte-order mark in front of UTF-8 files.
@@ -131,11 +129,11 @@ class ProfileLoaderTest {
 		Path file = folder.resolve(ProfileLoader.FACTS_FILE);
 		Files.writeString(file, "\uFEFF" + Files.readString(file));
 
-		assertThat(loader.load(folder.toString()).name()).isEqualTo("Alex Example");
+		assertThat(loader.load(folder).name()).isEqualTo("Alex Example");
 	}
 
 	private void assertInvalid(String message) {
-		assertThatExceptionOfType(InvalidProfileException.class).isThrownBy(() -> loader.load(folder.toString()))
+		assertThatExceptionOfType(InvalidProfileException.class).isThrownBy(() -> loader.load(folder))
 			.withMessageContaining(message);
 	}
 

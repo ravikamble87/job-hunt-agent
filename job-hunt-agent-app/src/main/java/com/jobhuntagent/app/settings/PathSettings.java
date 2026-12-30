@@ -1,0 +1,38 @@
+package com.jobhuntagent.app.settings;
+
+import java.nio.file.Path;
+
+import jakarta.validation.constraints.NotBlank;
+
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * {@code privateFolder} is absolute or relative to the working directory of the app; all other
+ * paths are absolute or relative to that folder. Use the methods, which resolve them.
+ */
+public record PathSettings(@DefaultValue("private") @NotBlank String privateFolder,
+		@DefaultValue("trackers/tracker.xlsx") @NotBlank String tracker,
+		@DefaultValue("accelerators") @NotBlank String accelerators,
+		@DefaultValue("resume/resume.pdf") @NotBlank String resume,
+		@DefaultValue("candidate-answers.yaml") @NotBlank String candidateAnswers,
+		@DefaultValue(".") @NotBlank String profile, @DefaultValue("agent-work") @NotBlank String agentWork) {
+
+	public Path trackerFile() {
+		return resolve(tracker);
+	}
+
+	/** The folder with profile-facts.yaml and keyword-bank.yaml. */
+	public Path profileFolder() {
+		return resolve(profile);
+	}
+
+	/** The working directory of AI subprocesses. */
+	public Path agentWorkFolder() {
+		return resolve(agentWork);
+	}
+
+	private Path resolve(String path) {
+		return Path.of(privateFolder).resolve(path).toAbsolutePath().normalize();
+	}
+
+}

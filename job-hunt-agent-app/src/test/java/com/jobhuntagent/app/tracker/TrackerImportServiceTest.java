@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.jobhuntagent.app.TestcontainersConfiguration;
+import com.jobhuntagent.app.settings.PathSettings;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -119,9 +120,10 @@ class TrackerImportServiceTest {
 	}
 
 	@Test
-	void unsetPathIsReported() {
-		assertThatExceptionOfType(TrackerFileException.class).isThrownBy(() -> service("").importTracker(true))
-			.withMessage("TRACKER_XLSX_PATH is not set");
+	void missingFileIsReported() {
+		assertThatExceptionOfType(TrackerFileException.class)
+			.isThrownBy(() -> service("no-such-file.xlsx").importTracker(true))
+			.satisfies(ex -> assertThat(ex.reason()).isEqualTo(TrackerFileException.Reason.MISSING));
 	}
 
 	private static TrackerFixture twoCompanies() {
@@ -131,11 +133,12 @@ class TrackerImportServiceTest {
 	}
 
 	private ImportReport run(TrackerFixture fixture, boolean dryRun) {
-		return service(fixture.writeTo(folder.resolve("tracker.xlsx")).toString()).importTracker(dryRun);
+		return service(fixture.writeTo(folder.resolve("tracker.xlsx")).getFileName().toString()).importTracker(dryRun);
 	}
 
 	private TrackerImportService service(String path) {
-		return new TrackerImportService(new TrackerProperties(path), new TrackerWorkbookReader(), repository,
+		PathSettings paths = new PathSettings(folder.toString(), path, "a", "r", "c", ".", "w");
+		return new TrackerImportService(paths, new TrackerWorkbookReader(), repository,
 				transaction);
 	}
 

@@ -2,6 +2,7 @@ package com.jobhuntagent.app.security;
 
 import java.io.IOException;
 
+import com.jobhuntagent.app.settings.LoginSettings;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,13 +53,13 @@ class SecurityConfig {
 	 */
 	@Bean
 	@Order(1)
-	SecurityFilterChain triggerTokenChain(HttpSecurity http, SecurityProperties properties) throws Exception {
+	SecurityFilterChain triggerTokenChain(HttpSecurity http, LoginSettings settings) throws Exception {
 		return http
 			.securityMatcher(new AndRequestMatcher(
 					PathPatternRequestMatcher.pathPattern(HttpMethod.POST, "/api/runs/trigger"),
 					new RequestHeaderRequestMatcher(TriggerTokenFilter.HEADER)))
 			.authorizeHttpRequests(requests -> requests.anyRequest().hasAuthority("RUN_TRIGGER"))
-			.addFilterBefore(new TriggerTokenFilter(properties.runTriggerToken()), AnonymousAuthenticationFilter.class)
+			.addFilterBefore(new TriggerTokenFilter(settings.runTriggerToken()), AnonymousAuthenticationFilter.class)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.csrf(AbstractHttpConfigurer::disable)
 			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized()))
@@ -68,9 +69,9 @@ class SecurityConfig {
 	/** Everything else: signed in with Google, or 401. */
 	@Bean
 	@Order(2)
-	SecurityFilterChain browserChain(HttpSecurity http, SecurityProperties properties) throws Exception {
+	SecurityFilterChain browserChain(HttpSecurity http, LoginSettings settings) throws Exception {
 		AllowedEmailOidcUserService userService = new AllowedEmailOidcUserService(new OidcUserService(),
-				properties.allowedEmail());
+				settings.allowedEmail());
 		return http
 			.authorizeHttpRequests(requests -> requests
 				// Otherwise the error page of a failed request would itself be a 401 and hide the error.

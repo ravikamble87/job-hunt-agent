@@ -1,0 +1,111 @@
+# Every setting of the app, with invented values. Copy this file to private/settings.yaml and
+# replace at least each "change-me" and "you@example.com". The app checks the file when it
+# starts and lists all problems.
+#
+# An environment variable overrides a setting: write the name in capitals, dots as underscores,
+# and leave out dashes. Example: jobhunt.caps.applies-total is JOBHUNT_CAPS_APPLIESTOTAL.
+# Put passwords in single quotes; write a single quote inside them twice. "${" is not allowed.
+
+jobhunt:
+  # The address used in job applications.
+  application-email: you@example.com
+
+  server:
+    # The app listens on this machine only. Another port needs its own Google redirect URI.
+    port: 8080
+
+  login:
+    # The only Google account that may sign in to the web pages.
+    allowed-email: you@example.com
+    # Google OAuth client of type "Web application" with the redirect URI
+    # http://localhost:8080/login/oauth2/code/google
+    google-client-id: change-me
+    google-client-secret: change-me
+    # At least 32 random characters; works only for starting runs. In PowerShell:
+    # [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+    run-trigger-token: change-me
+
+  # Written by scripts/setup-postgres.ps1.
+  database:
+    url: jdbc:postgresql://localhost:5432/jobhuntagent
+    username: jobhunt
+    password: change-me
+    # Used only by the tests, with the same user. They delete everything in it, so its name
+    # has to end in _test.
+    test-url: jdbc:postgresql://localhost:5432/jobhuntagent_test
+
+  paths:
+    # Absolute, or relative to the folder the app is started from (the root of the repository).
+    private-folder: private
+    # The others are absolute, or relative to the private folder. Use forward slashes.
+    tracker: trackers/tracker.xlsx
+    accelerators: accelerators
+    resume: resume/resume.pdf
+    candidate-answers: candidate-answers.yaml
+    # The folder with profile-facts.yaml and keyword-bank.yaml; "." is the private folder itself.
+    profile: .
+    # An empty folder in which the AI runs.
+    agent-work: agent-work
+
+  # Limits per day (Indian time). 0 turns the action off.
+  caps:
+    applies-per-portal: 10
+    applies-total: 100
+    linkedin-invites: 5
+    linkedin-messages: 5
+
+  matching:
+    # Jobs with a lower score (1 to 10) are not proposed.
+    minimum-score: 8
+
+  llm:
+    # The provider is claude or ollama. Claude models: haiku, sonnet, opus or a full model name.
+    roles:
+      # Cheap, simple tasks.
+      fast:
+        provider: ollama
+        model: "qwen2.5:7b"
+      # Research and drafts.
+      smart:
+        provider: claude
+        model: sonnet
+      # Checks the work of the others.
+      judge:
+        provider: claude
+        model: opus
+    claude:
+      # The Claude Code program: a name on the PATH, or a full path.
+      command: claude
+      # After this many calls in a day (Indian time) the AI pauses until tomorrow.
+      daily-call-cap: 40
+      # One call stops when its estimated cost reaches this.
+      max-budget-usd-per-call: 0.50
+      timeout: 5m
+    ollama:
+      base-url: http://localhost:11434
+    # Rupees per dollar, for the cost estimates. Update it now and then.
+    usd-to-inr: 85
+
+  # Remove a portal to leave it out. auto-apply allows applying to jobs you have approved.
+  portals:
+    - name: naukri
+      auto-apply: true
+    - name: foundit
+      auto-apply: true
+    - name: indeed
+      auto-apply: true
+    - name: hirist
+      auto-apply: true
+    - name: cutshort
+      auto-apply: true
+    - name: instahyre
+      auto-apply: true
+    - name: wellfound
+      auto-apply: true
+    - name: weekday
+      auto-apply: true
+    - name: iimjobs
+      auto-apply: true
+    # LinkedIn is only refreshed; true is rejected.
+    - name: linkedin
+      auto-apply: false

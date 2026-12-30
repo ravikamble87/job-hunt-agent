@@ -1,6 +1,8 @@
-# Profile files
+# Settings and profile files
 
-The app reads two YAML files from the folder in `PROFILE_CONFIG_DIR` at startup. The files here are samples with invented data. **Keep your real files in a private folder outside this repository.**
+`settings.example.yaml` is the template for `private/settings.yaml`, the one file that configures the app. It explains every setting.
+
+At startup the app also reads the two profile files described below, from the folder in `jobhunt.paths.profile`. The files here are samples with invented data. **Keep your real files in `private/`, which Git ignores.**
 
 If a file is missing or invalid, the app does not start and lists the problems. Changes take effect after a restart.
 

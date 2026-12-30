@@ -1,5 +1,7 @@
 package com.jobhuntagent.app.profile;
 
+import com.jobhuntagent.app.settings.JobHuntSettings;
+import com.jobhuntagent.app.settings.SettingsConfig;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,8 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WithMockUser
 @WebMvcTest(ProfileController.class)
-@Import({ ProfileConfig.class, ProfileLoader.class })
-@EnableConfigurationProperties(ProfileProperties.class)
+@Import({ ProfileConfig.class, ProfileLoader.class, SettingsConfig.class })
+@EnableConfigurationProperties(JobHuntSettings.class)
 class ProfileControllerTest {
 
 	private final MockMvc mockMvc;

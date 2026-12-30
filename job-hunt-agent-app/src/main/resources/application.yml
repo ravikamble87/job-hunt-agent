@@ -1,11 +1,16 @@
+# How the app works inside. What a user configures is in private/settings.yaml, imported here
+# and explained in config-samples/settings.example.yaml.
 spring:
   application:
     name: job-hunt-agent-app
 
+  config:
+    import: "file:${JOBHUNT_SETTINGS_FILE:private/settings.yaml}"
+
   datasource:
-    url: jdbc:postgresql://localhost:${DB_PORT:5432}/${DB_NAME:jobhuntagent}
-    username: ${DB_USER:jobhunt}
-    password: ${DB_PASSWORD}
+    url: ${jobhunt.database.url}
+    username: ${jobhunt.database.username}
+    password: ${jobhunt.database.password}
 
   flyway:
     enabled: true
@@ -17,8 +22,8 @@ spring:
       client:
         registration:
           google:
-            client-id: ${GOOGLE_CLIENT_ID}
-            client-secret: ${GOOGLE_CLIENT_SECRET}
+            client-id: ${jobhunt.login.google-client-id}
+            client-secret: ${jobhunt.login.google-client-secret}
 
 management:
   endpoints:
@@ -29,19 +34,13 @@ management:
 # Reachable from this machine only; the container image overrides it with SERVER_ADDRESS.
 server:
   address: 127.0.0.1
+  port: ${jobhunt.server.port:8080}
   servlet:
     session:
       cookie:
         same-site: lax
 
 app:
-  security:
-    allowed-email: ${ALLOWED_EMAIL}
-    run-trigger-token: ${RUN_TRIGGER_TOKEN}
-  tracker:
-    xlsx-path: ${TRACKER_XLSX_PATH:}
-  profile:
-    config-dir: ${PROFILE_CONFIG_DIR:}
   run:
     max-duration: 30m
     # Only the practice steps wait, so that the run viewer has something to show live.
