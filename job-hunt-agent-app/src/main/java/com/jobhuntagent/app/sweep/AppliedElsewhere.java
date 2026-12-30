@@ -31,11 +31,14 @@ class AppliedElsewhere {
 
 	private final ApplicationClaims claims;
 
+	private final JobPostings postings;
+
 	private final Clock clock;
 
-	AppliedElsewhere(PathSettings paths, ApplicationClaims claims, Clock clock) {
+	AppliedElsewhere(PathSettings paths, ApplicationClaims claims, JobPostings postings, Clock clock) {
 		this.folder = paths.appliedListsFolder();
 		this.claims = claims;
+		this.postings = postings;
 		this.clock = clock;
 	}
 
@@ -69,6 +72,7 @@ class AppliedElsewhere {
 		int title = column(header, "title");
 		int company = column(header, "company");
 		int location = column(header, "location");
+		int url = column(header, "url");
 		int status = column(header, "status");
 		String name = portal.getFileName().toString().toLowerCase(Locale.ROOT);
 		int added = 0;
@@ -77,8 +81,14 @@ class AppliedElsewhere {
 				throw new IllegalStateException("A row of " + name + "/" + FILE + " has the wrong number of columns");
 			}
 			if (row.get(status).strip().toLowerCase(Locale.ROOT).startsWith("applied")) {
+				LocalDate day = day(row.get(date));
 				JobFingerprint job = JobFingerprint.of(row.get(company), row.get(title), row.get(location));
-				added += claims.recordApplied(null, name, job, day(row.get(date)), AppliedBy.IMPORT) ? 1 : 0;
+				boolean isNew = claims.recordApplied(null, name, job, day, AppliedBy.IMPORT);
+				// The other tool may have written the same job down differently, such as its cities in another order.
+				for (JobPostings.Match posting : postings.findByLink(row.get(url))) {
+					isNew |= claims.recordApplied(posting.id(), name, posting.fingerprint(), day, AppliedBy.IMPORT);
+				}
+				added += isNew ? 1 : 0;
 			}
 		}
 		return added;

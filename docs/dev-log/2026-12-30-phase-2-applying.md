@@ -34,6 +34,7 @@
 | # | Symptom | Root cause | Fix |
 | --- | --- | --- | --- |
 | 1 | Naukri answered "Access Denied" to a look at a job page during development | The look used a Chrome without a window | Accepted, not worked around. The app itself uses a visible window |
+| 2 | A job that another tool had applied to was still offered | The lists name the same cities in another order, and only the first one counts for the comparison | The id of the posting in the link is compared as well |
 
 ## Known limitations
 

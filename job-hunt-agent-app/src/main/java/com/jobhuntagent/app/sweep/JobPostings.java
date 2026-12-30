@@ -5,7 +5,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import com.jobhuntagent.domain.ClaimStatus;
 import com.jobhuntagent.domain.JobDecision;
@@ -23,6 +25,9 @@ class JobPostings {
 	}
 
 	record JobToApply(long id, String url, String title, String company, JobFingerprint fingerprint) {
+	}
+
+	record Match(long id, JobFingerprint fingerprint) {
 	}
 
 	record Origin(String portal, JobFingerprint fingerprint) {
@@ -135,6 +140,34 @@ class JobPostings {
 			.param("id", id)
 			.param("reason", reason)
 			.update();
+	}
+
+	/**
+	 * The posting that a link leads to: on the same site, with the id of the posting in it. The
+	 * rest of the link does not matter, because portals add the title and much more to it.
+	 */
+	List<Match> findByLink(String link) {
+		return jdbcClient.sql("""
+				SELECT id, external_id, url, fingerprint FROM job_posting
+				WHERE length(external_id) >= 6 AND position(external_id IN :link) > 0
+				""")
+			.param("link", link)
+			.query((rs, rowNum) -> {
+				// Not as a part of a longer number.
+				boolean whole = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(rs.getString("external_id"))
+						+ "(?![\\p{L}\\p{N}])").matcher(link).find();
+				return (whole && site(link).equals(site(rs.getString("url"))))
+						? Optional.of(new Match(rs.getLong("id"), new JobFingerprint(rs.getString("fingerprint"))))
+						: Optional.<Match>empty();
+			})
+			.list()
+			.stream()
+			.flatMap(Optional::stream)
+			.toList();
+	}
+
+	private static String site(String link) {
+		return link.strip().toLowerCase(Locale.ROOT).replaceFirst("^https?://(www\\.)?", "").replaceFirst("[/?#].*", "");
 	}
 
 	Optional<Origin> findOrigin(long id) {

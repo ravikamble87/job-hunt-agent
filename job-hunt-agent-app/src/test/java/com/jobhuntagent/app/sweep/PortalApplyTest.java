@@ -221,6 +221,21 @@ class PortalApplyTest {
 	}
 
 	@Test
+	void aLinkLeadsToItsPosting() {
+		long id = postings.save(new FoundJob("alpha", "240726031", "https://www.alpha.example.com/job-listings-lead-240726031",
+				"Lead", "Globex", "Kolkata, Pune", null, "", PosterType.UNKNOWN, null)).id();
+
+		for (String link : List.of("https://www.alpha.example.com/job-listings-240726031",
+				"https://alpha.example.com/x?id=240726031&from=mail")) {
+			assertThat(postings.findByLink(link)).extracting(JobPostings.Match::id).containsExactly(id);
+		}
+		for (String link : List.of("", "https://alpha.example.com/job-2407260319", "https://alpha.example.com/job-1",
+				"https://other.example.com/job-240726031")) {
+			assertThat(postings.findByLink(link)).as(link).isEmpty();
+		}
+	}
+
+	@Test
 	void withoutTicksNothingStarts() {
 		job("1", 9, null);
 		assertThat(start(5)).isEmpty();
