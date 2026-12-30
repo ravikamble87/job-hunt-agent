@@ -50,7 +50,7 @@ The V1 schema encodes most of the intended design:
 - `action_item`: proposed actions with their drafts. They outlive the run that created them (`ON DELETE SET NULL`), whereas run steps cascade.
 - `llm_cost_ledger`: one row per model call, written by `LlmClient` before the call so that running calls count towards the daily cap. `budget` is not enforced: no provider is paid per call (ADR 0008).
 
-The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`. V5 adds task type, outcome and duration to the ledger. V6 adds `job_posting`, `application_claim` (`UNIQUE (fingerprint)` **is** the guarantee against applying twice) and `daily_counter`. V7 adds the score of a posting. V8 adds `portal_run` (one running search per portal) and its journal.
+The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`. V5 adds task type, outcome and duration to the ledger. V6 adds `job_posting`, `application_claim` (`UNIQUE (fingerprint)` **is** the guarantee against applying twice) and `daily_counter`. V7 adds the score of a posting. V8 adds `portal_run` (one running search per portal) and its journal. V9 adds what a search is doing right now and the decision of the user about a posting.
 
 Packages in the app module:
 
@@ -59,7 +59,8 @@ Packages in the app module:
 - `llm`: `LlmClient` is the only way to a model; it chooses it, keeps limits, writes the ledger and the `PROMPT`/`MODEL_REPLY` events. Behind it one `LlmGateway` per provider (Claude CLI, Ollama, Gemini).
 - `sweep`: the morning sweep, in progress. An agent calls `ApplicationClaims.reserve` before it applies, and afterwards `confirm`, `markUnconfirmed` or `release`. Lock order: claim, portal counter, total.
 - `sweep`, scoring: `RuleJobScorer` with the words of the settings, then `BorderlineJobScorer` asks a model about 6 to 8.
-- `sweep`, searching: `PortalSearch` does what all portals share, a `PortalAgent` knows the pages of one, `ChromePortalBrowser` does all Playwright calls on one thread and stops at captchas and sign-ins (`PortalGate`). A tab only returns HTML; nothing can click yet.
+- `sweep`, searching: `PortalSearch` does what all portals share, a `PortalAgent` knows the pages of one, `ChromePortalBrowser` does all Playwright calls on one thread and stops at captchas and sign-ins (`PortalGate`). A tab only returns HTML; nothing can click yet. The model scores on a second thread during the pauses. At most two jobs per company are opened.
+- Pages: `static/index.html` (Today, the stages) and `jobs.html` (the table) share `app.js` (menu, requests, text-only elements) and `app.css`. `tools.html` has the single actions.
 - `answers`: `ScreeningAnswers` answers form questions only from `private/candidate-answers.yaml`, without a model. `Unknown` means the job is left to the user.
 - `tracker`: Excel import. A dry run does the real writes and rolls them back. Unclear cells are reported, never guessed.
 - `profile`: the two YAML files, read and validated at startup; invalid files stop the app.

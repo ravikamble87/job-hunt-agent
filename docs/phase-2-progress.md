@@ -9,12 +9,13 @@
 - Morning sweep, step 1, jobs, claims and caps: [dev log](dev-log/2026-12-30-phase-2-claims-and-caps.md)
 - Morning sweep, step 2, scoring and screening answers: [dev log](dev-log/2026-12-30-phase-2-scoring-and-answers.md)
 - Morning sweep, step 3, browser and Naukri search: [dev log](dev-log/2026-12-30-phase-2-naukri-search.md)
+- Morning sweep, step 4a, new pages, ticks and a faster search: [dev log](dev-log/2026-12-30-phase-2-today-page.md)
 
 ## Next
 
 The morning sweep, Naukri first, in `APPROVE_FIRST` mode:
 
-1. The page with tick boxes, then applying, export and the tracker copy.
+1. Applying to the ticked jobs, export and the tracker copy.
 
 ## Agreed decisions
 

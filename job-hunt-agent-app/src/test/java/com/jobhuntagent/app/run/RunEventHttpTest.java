@@ -143,6 +143,15 @@ class RunEventHttpTest {
 	}
 
 	@Test
+	void pagesAndTheirFilesAreServed() throws Exception {
+		for (String path : new String[] { "/", "/jobs.html", "/tools.html" }) {
+			assertThat(send(request(path)).body()).contains("/app.js", "/app.css").doesNotContain("innerHTML");
+		}
+		assertThat(send(request("/app.js")).body()).contains("X-XSRF-TOKEN").doesNotContain("innerHTML =");
+		assertThat(send(request("/app.css")).statusCode()).isEqualTo(200);
+	}
+
+	@Test
 	void viewerAndItsStepTextsAreServed() throws Exception {
 		assertThat(send(request("/run.html")).body()).contains("EventSource").doesNotContain("innerHTML");
 		assertThat(send(request("/api/steps")).body()).contains(DailyStep.STATUS_CHECK.friendlyName(),

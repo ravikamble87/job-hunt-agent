@@ -3,58 +3,192 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Job Hunt Agent</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
-    button { margin: 0 .5rem .5rem 0; padding: .5rem .8rem; }
-    pre { border: 1px solid; padding: 1rem; overflow: auto; max-height: 60vh; white-space: pre-wrap; }
-  </style>
+  <title>Today - Job Hunt Agent</title>
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <!-- A plain start page until the Phase 2 dashboard replaces it. -->
-  <h1>Job Hunt Agent</h1>
-  <p><a href="/run/today">Watch today's run</a> &middot; <a href="/jobs.html">Look for jobs</a></p>
-  <p>
-    <button data-method="GET" data-path="/api/runs/today">Today's run</button>
-    <button data-method="POST" data-path="/api/runs/trigger">Start or resume today's run</button>
-  </p>
-  <p>
-    <button data-method="POST" data-path="/api/import/tracker?dryRun=true">Check the tracker import</button>
-    <button data-method="POST" data-path="/api/import/tracker?dryRun=false">Import the tracker</button>
-    <button data-method="GET" data-path="/api/companies?bucket=TARGET_IMMEDIATELY&size=100">Companies to target now</button>
-    <button data-method="GET" data-path="/api/profile">Profile</button>
-  </p>
-  <pre id="result" aria-live="polite">Choose an action.</pre>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <main>
+    <div class="top">
+      <div>
+        <h1 id="headline" aria-live="polite">Opening your day...</h1>
+        <p id="now" class="quiet"></p>
+      </div>
+      <button type="button" id="start" class="main" disabled>Look for jobs</button>
+      <button type="button" id="stop" hidden>Stop looking</button>
+    </div>
+    <p id="note" role="status"></p>
+    <div id="stages"></div>
+  </main>
+  <script src="/app.js"></script>
   <script>
-    const result = document.getElementById('result');
+    'use strict';
+    const MOST_SHOWN = 5;
+    const RUN_STATES = { RUNNING: 'looking', DONE: 'done', STOPPED: 'stopped', FAILED: 'problem' };
+    const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+    let today = null;
+    let story = [];
 
-    function csrfToken() {
-      const cookie = document.cookie.split('; ').find(entry => entry.startsWith('XSRF-TOKEN='));
-      return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
+    function stage(number, title, unfolded) {
+      const section = element('section', null, 'stage');
+      const button = element('button');
+      button.type = 'button';
+      const badge = element('span', '', 'badge');
+      const summary = element('span', '', 'summary');
+      button.append(icon('M8 5l8 7-8 7'), element('span', number + '. ' + title), badge, summary);
+      const heading = element('h2');
+      heading.append(button);
+      const inside = element('div', null, 'inside');
+      const key = 'stage.' + number;
+      const show = open => { button.setAttribute('aria-expanded', String(open)); inside.hidden = !open; };
+      show((remembered(key) ?? String(unfolded)) === 'true');
+      button.addEventListener('click', () => { show(inside.hidden); remember(key, !inside.hidden); });
+      section.append(heading, inside);
+      byId('stages').append(section);
+      return { inside, set(state, kind, text) {
+        badge.textContent = state;
+        badge.className = 'badge ' + kind;
+        summary.textContent = text;
+      } };
     }
 
-    async function call(method, path) {
-      result.textContent = 'Working...';
-      try {
-        const headers = method === 'POST' ? { 'X-XSRF-TOKEN': csrfToken() } : {};
-        const response = await fetch(path, { method, headers });
-        if (response.status === 401) {
-          location.reload(); // The session is over; the start page leads to the login.
-          return;
+    const look = stage(1, 'Look for jobs', false);
+    const read = stage(2, 'Read and give points', true);
+    const choose = stage(3, 'You choose', true);
+    for (const [number, title, text] of [[4, 'Apply', 'I will apply to the jobs you ticked, one by one.'],
+        [5, 'Find people', 'I will look for the recruiter or hiring manager of each job.'],
+        [6, 'Write messages', 'I will write drafts. Nothing will be sent before you say yes.']]) {
+      const later = stage(number, title, false);
+      later.set('Not built yet', '', '');
+      later.inside.append(element('p', text));
+    }
+
+    const sum = field => today.runs.reduce((total, run) => total + run[field], 0);
+    const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+
+    function drawLook(running) {
+      const trouble = today.runs.filter(run => run.status === 'STOPPED' || run.status === 'FAILED');
+      const searching = running.filter(run => run.jobsToRead === 0);
+      if (!today.runs.length) look.set('Not started', '', '');
+      else if (searching.length) look.set('Working', 'work', '');
+      else if (trouble.length) look.set('Please look', 'bad', trouble.map(run => run.portal).join(', '));
+      else look.set('Done', 'good', plural(sum('jobsFound'), 'job') + ' seen, ' + sum('jobsNew') + ' new');
+      drawIfChanged(look.inside, [today.portals, today.runs.map(run => [run.portal, run.status, run.message, run.jobsFound])],
+        () => today.portals.map(name => {
+          const run = today.runs.find(candidate => candidate.portal === name);
+          return element('p', name + ': ' + (run ? RUN_STATES[run.status] + ', ' + plural(run.jobsFound, 'job') + ' seen. '
+            + (run.message ?? '') : 'not started today.'));
+        }));
+    }
+
+    function drawRead(running) {
+      const done = sum('jobsRead');
+      const planned = sum('jobsToRead');
+      if (planned === 0) read.set('Waiting', '', '');
+      else if (running.length) read.set('Working', 'work', done + ' of ' + planned + ' opened');
+      else read.set('Done', 'good', plural(done, 'job') + ' opened');
+      drawIfChanged(read.inside, [done, planned, running.map(run => [run.portal, run.activity]), story.length], () => {
+        const nodes = [];
+        if (planned > 0) {
+          const bar = element('progress');
+          bar.max = planned;
+          bar.value = done;
+          bar.setAttribute('aria-label', 'Job pages opened');
+          nodes.push(bar);
         }
-        const text = await response.text();
-        let body = text;
-        try { body = JSON.stringify(JSON.parse(text), null, 2); } catch { /* not JSON */ }
-        // textContent, never innerHTML: the data comes from outside and must not run as HTML.
-        result.textContent = response.status + '\n' + body;
-      } catch (error) {
-        result.textContent = 'The app did not answer: ' + error.message;
-      }
+        nodes.push(...running.map(run => element('p', 'Now on ' + run.portal + ': ' + (run.activity ?? 'starting.'))));
+        const list = element('ul', null, 'story');
+        list.append(...story.map(event => element('li', time.format(new Date(event.at)) + ' ' + event.message)));
+        nodes.push(story.length ? list : element('p', 'I open the pages of the jobs that look best, read them and give points.'));
+        return nodes;
+      });
     }
 
-    document.querySelectorAll('button').forEach(button =>
-      button.addEventListener('click', () => call(button.dataset.method, button.dataset.path)));
+    function drawChoose(ready) {
+      const chosen = ready.filter(job => job.decision === 'CHOSEN').length;
+      if (!ready.length) choose.set('Waiting', '', 'Jobs with ' + today.goodFrom + ' points or more show up here');
+      else choose.set(chosen ? chosen + ' ticked' : 'Needs you', chosen ? 'good' : 'you', plural(ready.length, 'good job'));
+      drawIfChanged(choose.inside, ready, () => {
+        const rows = ready.slice(0, MOST_SHOWN).map(job => {
+          const row = element('div', null, 'pick');
+          const label = element('label');
+          const box = element('input');
+          box.type = 'checkbox';
+          box.checked = job.decision === 'CHOSEN';
+          box.addEventListener('change', () => decide(job, box.checked ? 'CHOSEN' : null).then(refresh)
+            .catch(error => { box.checked = !box.checked; showError(error); }));
+          const words = element('span');
+          words.append(element('span', job.title, 'title'),
+            element('span', [job.company, job.location, job.experience].filter(Boolean).join(' · '), 'quiet'));
+          label.append(box, element('span', job.score, 'points'), words);
+          row.append(label);
+          return row;
+        });
+        const all = element('a', 'See all jobs and why they got their points');
+        all.href = '/jobs.html';
+        const more = element('p');
+        more.append(all);
+        const hint = element('p', 'Applying is not built yet. I keep your ticks until it is.', 'quiet');
+        return [...rows, hint, more];
+      });
+    }
+
+    function drawTop(running, ready) {
+      const open = ready.filter(job => job.decision !== 'CHOSEN').length;
+      byId('headline').textContent = open ? plural(open, 'good job') + (open === 1 ? ' is' : ' are') + ' waiting for you'
+        : running.length ? 'I am looking for jobs' : ready.length ? 'You have looked at all good jobs'
+          : today.runs.length ? 'No good job found so far' : 'Ready when you are';
+      byId('start').hidden = running.length > 0;
+      byId('start').disabled = today.portals.length === 0;
+      byId('stop').hidden = running.length === 0;
+    }
+
+    /** Every second, so that a pause is seen to go on. */
+    function drawNow() {
+      if (!today) return;
+      const running = today.runs.filter(run => run.status === 'RUNNING');
+      if (!running.length) { byId('now').textContent = ''; return; }
+      const run = running[0];
+      const seconds = run.activityUntil ? Math.round((new Date(run.activityUntil) - Date.now()) / 1000) : 0;
+      byId('now').textContent = (seconds > 0 ? 'Next page in ' + seconds + ' seconds.' : run.activity ?? 'Starting.')
+        + (today.minutesLeft ? ' About ' + plural(today.minutesLeft, 'minute') + ' left.' : '');
+    }
+
+    async function refresh() {
+      const news = await call('/api/portals/today');
+      const events = await Promise.all(news.runs.map(run => call('/api/portals/runs/' + run.id + '/events')));
+      today = news;
+      story = events.flat().filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind)).sort((a, b) => a.id - b.id);
+      const running = today.runs.filter(run => run.status === 'RUNNING');
+      const ready = today.jobs.filter(job => isReady(job, today.goodFrom));
+      drawTop(running, ready);
+      drawLook(running);
+      drawRead(running);
+      drawChoose(ready);
+      drawNow();
+    }
+
+    async function keepFresh() {
+      try {
+        await refresh();
+        if (byId('note').textContent.startsWith('The app does not answer')) showNote('');
+      } catch (error) { showError(error); }
+      setTimeout(keepFresh, 3000);
+    }
+
+    byId('start').addEventListener('click', async () => {
+      byId('start').disabled = true;
+      try {
+        await call('/api/portals/search', 'POST');
+        showNote('A separate Chrome window opens. Please leave it alone; it closes by itself.');
+        await refresh();
+      } catch (error) { showError(error); byId('start').disabled = false; }
+    });
+    byId('stop').addEventListener('click', async () => {
+      try { await call('/api/portals/stop', 'POST'); showNote(''); await refresh(); } catch (error) { showError(error); }
+    });
+    setInterval(drawNow, 1000);
+    keepFresh();
   </script>
 </body>
 </html>

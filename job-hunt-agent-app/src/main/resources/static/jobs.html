@@ -4,165 +4,146 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Jobs - Job Hunt Agent</title>
-  <style>
-    :root { color-scheme: light dark; --page: #ffffff; --text: #16181d; --quiet: #4a5060; --box: #f1f3f7;
-      --line: #868d9d; --working: #0b4fc4; --good: #11662d; --bad: #b3131c; }
-    @media (prefers-color-scheme: dark) {
-      :root { --page: #14161b; --text: #f3f4f7; --quiet: #bcc2cf; --box: #22262e; --line: #7d8494;
-        --working: #8db8ff; --good: #7fdc9a; --bad: #ff9d9d; }
-    }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    body { margin: 0 auto; max-width: 76rem; padding: .8rem 1rem; font: 1.1rem/1.45 system-ui, sans-serif;
-      background: var(--page); color: var(--text); }
-    a, summary { color: var(--working); }
-    summary { cursor: pointer; }
-    :focus-visible { outline: 3px solid var(--working); outline-offset: 2px; }
-    h1 { margin: 0 0 .5rem; }
-    h2 { margin: 1.2rem 0 .4rem; }
-    button { font: inherit; font-weight: 700; padding: .5rem 1rem; color: var(--text); background: var(--page);
-      border: 2px solid var(--line); border-radius: .5rem; cursor: pointer; }
-    button:disabled { opacity: .6; cursor: default; }
-    ul { margin: 0; padding: 0; list-style: none; }
-    li.card { margin-bottom: .5rem; padding: .6rem .9rem; border: 2px solid var(--line); border-radius: .7rem;
-      background: var(--box); overflow-wrap: anywhere; }
-    .state { font-weight: 700; }
-    .RUNNING { color: var(--working); } .DONE { color: var(--good); } .STOPPED, .FAILED { color: var(--bad); }
-    .job { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0 .8rem; }
-    .score { font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
-    .score small { font-size: .9rem; font-weight: 400; }
-    .title { font-weight: 700; }
-    .quiet { color: var(--quiet); font-size: 1rem; }
-    details { font-size: 1rem; }
-    details ul { margin: .3rem 0 0 1.2rem; list-style: disc; }
-  </style>
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+  <nav id="menu" aria-label="Main menu"></nav>
   <main>
-    <h1>Jobs seen today</h1>
-    <p>I only look and give points. <strong>I do not apply to anything here.</strong> <a href="/">Start page</a></p>
-    <p><button id="search">Look for jobs now</button></p>
+    <div class="top">
+      <div>
+        <h1>Jobs</h1>
+        <p id="count" class="quiet" role="status"></p>
+      </div>
+    </div>
     <p id="note" role="status"></p>
-    <h2>Websites</h2>
-    <ul id="portals"></ul>
-    <h2 id="jobs-title">Jobs</h2>
-    <p><label><input type="checkbox" id="all"> Also show jobs whose page I have not opened</label></p>
-    <ul id="jobs"></ul>
+    <div class="filters">
+      <label class="wide">Search <input type="search" id="words" placeholder="Title, company or place"></label>
+      <label>Show <select id="show">
+        <option value="ready">Good jobs to choose from</option>
+        <option value="chosen">Ticked by me</option>
+        <option value="self">Apply on the company website</option>
+        <option value="read">All opened jobs</option>
+        <option value="all">All jobs</option>
+      </select></label>
+      <label>Seen <select id="days">
+        <option value="1">today</option>
+        <option value="7">in the last 7 days</option>
+        <option value="30">in the last 30 days</option>
+      </select></label>
+      <label>Website <select id="portal"><option value="">all</option></select></label>
+    </div>
+    <div class="desk">
+      <div class="list">
+        <table>
+          <thead><tr><th scope="col">Apply</th><th scope="col">Points</th><th scope="col">Job</th><th scope="col">Place</th>
+            <th scope="col">State</th></tr></thead>
+          <tbody id="jobs"></tbody>
+        </table>
+      </div>
+      <aside id="details" aria-label="The chosen job" aria-live="polite"></aside>
+    </div>
   </main>
+  <script src="/app.js"></script>
   <script>
     'use strict';
-    const STATES = { RUNNING: '▶ Looking', DONE: '✔ Done', STOPPED: '✖ Stopped, needs you', FAILED: '✖ Problem' };
-    const byId = id => document.getElementById(id);
-    const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
-    const open = new Set(); // what the user has unfolded, because the page is drawn again and again
-    let today = null;
-    let drawn = '';
+    let news = null;
+    let shownId = null;
 
-    /** Text is always set as text, so data from a job page can never run as HTML. */
-    function element(tag, text, className) {
-      const node = document.createElement(tag);
-      if (text !== undefined && text !== null) node.textContent = text;
-      if (className) node.className = className;
-      return node;
+    const FILTERS = {
+      ready: job => isReady(job, news.goodFrom),
+      chosen: job => job.decision === 'CHOSEN',
+      self: job => job.applyHere === false,
+      read: job => job.read,
+      all: () => true
+    };
+
+    function state(job) {
+      if (job.claimedOn) return 'Already applied through ' + job.claimedOn;
+      if (job.decision === 'REJECTED') return 'Not interested';
+      if (job.decision === 'CHOSEN') return 'Ticked';
+      if (!job.read) return 'Page not opened, first points only';
+      if (job.applyHere === false) return 'Apply yourself on the company website';
+      return job.score >= news.goodFrom ? 'Good' : 'Below ' + news.goodFrom + ' points';
     }
 
-    function csrfToken() {
-      const cookie = document.cookie.split('; ').find(entry => entry.startsWith('XSRF-TOKEN='));
-      return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
+    async function save(job, decision) {
+      try {
+        await decide(job, decision);
+        await refresh();
+      } catch (error) { showError(error); }
     }
 
-    async function call(path, options) {
-      const response = await fetch(path, options);
-      if (response.status === 401) { location.reload(); throw new Error('Please sign in.'); }
-      if (!response.ok) throw new Error('The app answered with ' + response.status + '.');
-      return response.json();
+    function row(job) {
+      const line = element('tr', null, job.id === shownId ? 'shown' : '');
+      const box = element('input');
+      box.type = 'checkbox';
+      box.checked = job.decision === 'CHOSEN';
+      box.disabled = Boolean(job.claimedOn) || job.applyHere === false;
+      box.setAttribute('aria-label', 'Apply to ' + job.title);
+      box.addEventListener('change', () => save(job, box.checked ? 'CHOSEN' : null));
+      const tick = element('td');
+      tick.append(box);
+      const points = element('td');
+      points.append(element('span', job.score ?? '?', 'points'));
+      const title = element('button', job.title, 'link');
+      title.type = 'button';
+      title.addEventListener('click', () => { shownId = job.id; draw(); });
+      const name = element('th');
+      name.scope = 'row';
+      name.append(title, element('div', job.company + (job.posterType === 'AGENCY' ? ' (agency)' : ''), 'quiet'));
+      line.append(tick, points, name, element('td', job.location), element('td', state(job)));
+      return line;
     }
 
-    function folding(key, title) {
-      const details = element('details');
-      details.append(element('summary', title));
-      details.open = open.has(key);
-      details.addEventListener('toggle', () => details.open ? open.add(key) : open.delete(key));
-      return details;
-    }
-
-    function portalCard(name) {
-      const run = today.runs.find(candidate => candidate.portal === name);
-      const card = element('li', null, 'card');
-      card.append(element('strong', name + ' '));
-      if (!run) { card.append(element('span', 'Not started today', 'quiet')); return card; }
-      card.append(element('span', STATES[run.status], 'state ' + run.status),
-        element('div', (run.message ? run.message + ' ' : '') + run.jobsFound + ' seen, ' + run.jobsNew + ' new, '
-          + run.jobsRead + ' opened.'));
-      const story = folding('run-' + run.id, 'What happened');
-      const list = element('ul');
-      const load = async () => {
-        const events = await call('/api/portals/runs/' + run.id + '/events');
-        list.replaceChildren(...events.filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind))
-          .map(event => element('li', time.format(new Date(event.at)) + ' ' + event.message)));
-      };
-      story.addEventListener('toggle', () => { if (story.open) load().catch(showError); });
-      story.append(list);
-      card.append(story);
-      return card;
-    }
-
-    function jobCard(job) {
-      const card = element('li', null, 'card job');
-      const score = element('div', job.score ?? '?', 'score');
-      score.append(element('small', ' of 10'));
-      const body = element('div');
-      const link = element('a', job.title, 'title');
-      if (job.url.startsWith('https://')) { link.href = job.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
-      const facts = [job.company, job.location, job.experience, job.portal];
-      if (job.posterType === 'AGENCY') facts.push('posted by an agency');
-      if (job.applyHere === false) facts.push('apply on the company site');
-      if (!job.read) facts.push('page not opened yet');
-      if (job.claimedOn) facts.push('already applied through ' + job.claimedOn);
-      const why = folding('job-' + job.id, 'Why these points');
+    function details(job) {
+      if (!job) return element('p', 'Click a job to see why it got its points.', 'quiet');
       const reasons = element('ul');
       reasons.append(...job.reasons.map(reason => element('li', reason)));
-      why.append(reasons);
-      body.append(link, element('div', facts.filter(Boolean).join(' · '), 'quiet'), why);
-      card.append(score, body);
-      return card;
+      const actions = element('div', null, 'actions');
+      if (job.url.startsWith('https://')) {
+        const link = element('a', 'Open on ' + job.portal);
+        link.href = job.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        actions.append(link);
+      }
+      const rejected = job.decision === 'REJECTED';
+      const no = element('button', rejected ? 'Interested after all' : 'Not interested');
+      no.type = 'button';
+      no.addEventListener('click', () => save(job, rejected ? null : 'REJECTED'));
+      actions.append(no);
+      return [element('h2', job.title), element('div', [job.company, job.location, job.experience].filter(Boolean).join(' · '),
+        'quiet'), element('p', (job.score ?? '?') + ' of 10. ' + state(job) + '.'), element('h3', 'Why these points'), reasons,
+        actions];
     }
 
     function draw() {
-      const jobs = today.jobs.filter(job => job.read || byId('all').checked);
-      byId('portals').replaceChildren(...today.portals.map(portalCard));
-      byId('jobs').replaceChildren(...jobs.map(jobCard));
-      byId('jobs-title').textContent = 'Jobs (' + jobs.length + ')';
-      const names = today.portals.filter(name => !today.runs.some(run => run.portal === name && run.status === 'RUNNING'));
-      byId('search').disabled = names.length === 0;
+      const words = byId('words').value.toLowerCase().split(/\s+/).filter(Boolean);
+      const jobs = news.jobs.filter(FILTERS[byId('show').value])
+        .filter(job => !byId('portal').value || job.portal === byId('portal').value)
+        .filter(job => words.every(word => [job.title, job.company, job.location].join(' ').toLowerCase().includes(word)));
+      byId('count').textContent = jobs.length ? jobs.length + ' of ' + news.jobs.length + ' jobs. Your ticks are kept until applying is built.'
+        : 'No job fits. Try "All jobs", or look for jobs on the Today page.';
+      drawIfChanged(byId('jobs'), [shownId, jobs], () => jobs.map(row));
+      drawIfChanged(byId('details'), news.jobs.find(job => job.id === shownId) ?? null, details);
     }
 
-    const showError = error => { byId('note').textContent = 'That did not work: ' + error.message; };
-
     async function refresh() {
-      const news = await call('/api/portals/today');
-      const text = JSON.stringify(news);
-      if (text === drawn) return; // Drawing again would move the keyboard focus.
-      drawn = text;
-      today = news;
+      news = await call('/api/portals/today?days=' + byId('days').value);
+      const known = [...byId('portal').options].map(option => option.value);
+      for (const name of new Set(news.jobs.map(job => job.portal))) {
+        if (!known.includes(name)) byId('portal').append(element('option', name));
+      }
       draw();
     }
 
     async function keepFresh() {
       try { await refresh(); } catch (error) { showError(error); }
-      setTimeout(keepFresh, 4000);
+      setTimeout(keepFresh, 5000);
     }
 
-    byId('all').addEventListener('change', draw);
-    byId('search').addEventListener('click', async () => {
-      byId('search').disabled = true;
-      try {
-        const started = await call('/api/portals/search', { method: 'POST', headers: { 'X-XSRF-TOKEN': csrfToken() } });
-        byId('note').textContent = started.length ? 'A Chrome window opens. Please leave it alone; it closes by itself.'
-          : 'Nothing to start: I am already looking.';
-        await refresh();
-      } catch (error) { showError(error); byId('search').disabled = false; }
-    });
+    byId('days').addEventListener('change', () => refresh().catch(showError));
+    ['words', 'show', 'portal'].forEach(id => byId(id).addEventListener('input', () => { if (news) draw(); }));
     keepFresh();
   </script>
 </body>

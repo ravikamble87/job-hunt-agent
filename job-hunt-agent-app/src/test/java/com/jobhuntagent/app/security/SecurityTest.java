@@ -62,13 +62,15 @@ class SecurityTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "/api/companies", "/api/companies/1", "/api/profile", "/api/runs/today",
-			"/api/runs/1/steps", "/api/runs/1/events", "/api/runs/1/events/stream", "/api/steps", "/actuator/info", "/actuator", "/index.html", "/unknown" })
+			"/api/runs/1/steps", "/api/runs/1/events", "/api/runs/1/events/stream", "/api/steps", "/actuator/info", "/actuator", "/index.html", "/unknown",
+			"/api/portals/today" })
 	void readingWithoutLoginReturns401(String path) throws Exception {
 		mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/api/runs/trigger", "/api/import/tracker" })
+	@ValueSource(strings = { "/api/runs/trigger", "/api/import/tracker", "/api/portals/stop",
+			"/api/portals/jobs/1/decision" })
 	void writingWithoutLoginReturns401(String path) throws Exception {
 		mockMvc.perform(post(path).with(csrf())).andExpect(status().isUnauthorized());
 
@@ -86,7 +88,7 @@ class SecurityTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/run/today", "/run.html?id=7", "/jobs.html" })
+	@ValueSource(strings = { "/run/today", "/run.html?id=7", "/jobs.html", "/tools.html" })
 	void viewerLeadsToGoogleAndBack(String page) throws Exception {
 		HttpSession session = mockMvc.perform(get(page))
 			.andExpect(status().isFound())

@@ -86,7 +86,7 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 
    Run it again to resume a failed run. The script opens the run viewer in the browser; `-NoBrowser` prevents that.
 
-4. Open <http://localhost:8080>, sign in, and import the tracker from the start page. "Check the tracker import" shows what would change without storing anything.
+4. Open <http://localhost:8080>, sign in, and import the tracker from the page "Tools". "Check the tracker import" shows what would change without storing anything.
 
 The `Dockerfile` and `deploy/docker-compose.yaml` are optional and not part of the daily run.
 
@@ -125,6 +125,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Claims and caps](docs/dev-log/2026-12-30-phase-2-claims-and-caps.md): no job applied to twice and no daily cap exceeded, guaranteed by the database
 - [Scoring and answers](docs/dev-log/2026-12-30-phase-2-scoring-and-answers.md): how well a job fits, and screening questions answered only from a file
 - [Naukri search](docs/dev-log/2026-12-30-phase-2-naukri-search.md): a browser with its own profile looks for jobs, reads them slowly and stops at every captcha
+- [Today page](docs/dev-log/2026-12-30-phase-2-today-page.md): a menu, stages to fold, a table of jobs with ticks, and a faster search
 
 ## Architecture decisions
 
