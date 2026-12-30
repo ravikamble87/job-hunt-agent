@@ -64,7 +64,11 @@ function drawIfChanged(node, data, build) {
 }
 
 const isReady = (job, goodFrom) => job.read && job.score >= goodFrom && job.applyHere !== false && !job.claimedOn
-  && job.decision !== 'REJECTED';
+  && !job.manualReason && job.decision !== 'REJECTED';
+
+/** Jobs that only the user can go on with. */
+const isForUser = (job, goodFrom) => job.decision !== 'REJECTED' && (job.claimStatus === 'UNCONFIRMED'
+  || (!job.claimedOn && (Boolean(job.manualReason) || (job.applyHere === false && job.score >= goodFrom))));
 
 const decide = (job, decision) => call('/api/portals/jobs/' + job.id + '/decision'
   + (decision ? '?decision=' + decision : ''), 'POST');

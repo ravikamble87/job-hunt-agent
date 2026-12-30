@@ -15,7 +15,7 @@
         <p id="now" class="quiet"></p>
       </div>
       <button type="button" id="start" class="main" disabled>Look for jobs</button>
-      <button type="button" id="stop" hidden>Stop looking</button>
+      <button type="button" id="stop" hidden>Stop</button>
     </div>
     <p id="note" role="status"></p>
     <div id="stages"></div>
@@ -28,6 +28,7 @@
     const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
     let today = null;
     let story = [];
+    let applyStory = [];
 
     function stage(number, title, unfolded) {
       const section = element('section', null, 'stage');
@@ -55,27 +56,29 @@
     const look = stage(1, 'Look for jobs', false);
     const read = stage(2, 'Read and give points', true);
     const choose = stage(3, 'You choose', true);
-    for (const [number, title, text] of [[4, 'Apply', 'I will apply to the jobs you ticked, one by one.'],
-        [5, 'Find people', 'I will look for the recruiter or hiring manager of each job.'],
+    const send = stage(4, 'Apply', true);
+    for (const [number, title, text] of [[5, 'Find people', 'I will look for the recruiter or hiring manager of each job.'],
         [6, 'Write messages', 'I will write drafts. Nothing will be sent before you say yes.']]) {
       const later = stage(number, title, false);
       later.set('Not built yet', '', '');
       later.inside.append(element('p', text));
     }
 
-    const sum = field => today.runs.reduce((total, run) => total + run[field], 0);
+    const searches = () => today.runs.filter(run => run.purpose === 'SEARCH');
+    const applying = () => today.runs.filter(run => run.purpose === 'APPLY');
+    const sum = field => searches().reduce((total, run) => total + run[field], 0);
     const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 
     function drawLook(running) {
-      const trouble = today.runs.filter(run => run.status === 'STOPPED' || run.status === 'FAILED');
+      const trouble = searches().filter(run => run.status === 'STOPPED' || run.status === 'FAILED');
       const searching = running.filter(run => run.jobsToRead === 0);
-      if (!today.runs.length) look.set('Not started', '', '');
+      if (!searches().length) look.set('Not started', '', '');
       else if (searching.length) look.set('Working', 'work', '');
       else if (trouble.length) look.set('Please look', 'bad', trouble.map(run => run.portal).join(', '));
       else look.set('Done', 'good', plural(sum('jobsFound'), 'job') + ' seen, ' + sum('jobsNew') + ' new');
-      drawIfChanged(look.inside, [today.portals, today.runs.map(run => [run.portal, run.status, run.message, run.jobsFound])],
+      drawIfChanged(look.inside, [today.portals, searches().map(run => [run.portal, run.status, run.message, run.jobsFound])],
         () => today.portals.map(name => {
-          const run = today.runs.find(candidate => candidate.portal === name);
+          const run = searches().find(candidate => candidate.portal === name);
           return element('p', name + ': ' + (run ? RUN_STATES[run.status] + ', ' + plural(run.jobsFound, 'job') + ' seen. '
             + (run.message ?? '') : 'not started today.'));
         }));
@@ -128,16 +131,58 @@
         all.href = '/jobs.html';
         const more = element('p');
         more.append(all);
-        const hint = element('p', 'Applying is not built yet. I keep your ticks until it is.', 'quiet');
-        return [...rows, hint, more];
+        return [...rows, more];
+      });
+    }
+
+    function drawSend(ready) {
+      const chosen = ready.filter(job => job.decision === 'CHOSEN').length;
+      const runs = applying();
+      const active = runs.some(run => run.status === 'RUNNING');
+      const busy = today.runs.some(run => run.status === 'RUNNING');
+      const trouble = runs.some(run => run.status === 'STOPPED' || run.status === 'FAILED');
+      const yours = today.jobs.filter(job => isForUser(job, today.goodFrom)).length;
+      const left = today.appliesLeft;
+      send.set(active ? 'Working' : trouble ? 'Please look' : chosen && left ? 'Ready' : 'Waiting',
+        active ? 'work' : trouble ? 'bad' : chosen && left ? 'you' : '', left ? 'I may send ' + left + ' more today' : 'Today\'s limit is reached');
+      drawIfChanged(send.inside, [chosen, busy, yours, left, runs.map(run => [run.portal, run.status, run.message]),
+        applyStory.length], () => {
+        const nodes = runs.filter(run => run.message).map(run => element('p', run.portal + ': ' + run.message));
+        if (applyStory.length) {
+          const list = element('ul', null, 'story');
+          list.append(...applyStory.map(event => element('li', time.format(new Date(event.at)) + ' ' + event.message)));
+          nodes.push(list);
+        }
+        const count = Math.min(chosen, left);
+        const button = element('button', count ? 'Apply to ' + plural(count, 'job') + ' now' : 'Apply', 'main');
+        button.type = 'button';
+        button.disabled = busy || !count;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          try {
+            const started = await call('/api/portals/apply', 'POST');
+            showNote(started.length ? 'A separate Chrome window opens. Please leave it alone.' : 'Nothing was started.');
+            await refresh();
+          } catch (error) { showError(error); button.disabled = false; }
+        });
+        nodes.push(element('p', count ? 'This really sends your application, the job with the most points first.'
+          : left ? 'Tick a job first.' : 'Your ticks stay for tomorrow.', 'quiet'), button);
+        if (yours) {
+          const link = element('a', plural(yours, 'job') + (yours === 1 ? ' needs' : ' need') + ' you');
+          link.href = '/jobs.html?show=self';
+          const line = element('p');
+          line.append(link);
+          nodes.push(line);
+        }
+        return nodes;
       });
     }
 
     function drawTop(running, ready) {
       const open = ready.filter(job => job.decision !== 'CHOSEN').length;
       byId('headline').textContent = open ? plural(open, 'good job') + (open === 1 ? ' is' : ' are') + ' waiting for you'
-        : running.length ? 'I am looking for jobs' : ready.length ? 'You have looked at all good jobs'
-          : today.runs.length ? 'No good job found so far' : 'Ready when you are';
+        : running.length ? (running[0].purpose === 'APPLY' ? 'I am applying' : 'I am looking for jobs') : ready.length ? 'You have looked at all good jobs'
+          : searches().length ? 'No good job found so far' : 'Ready when you are';
       byId('start').hidden = running.length > 0;
       byId('start').disabled = today.portals.length === 0;
       byId('stop').hidden = running.length === 0;
@@ -150,7 +195,7 @@
       if (!running.length) { byId('now').textContent = ''; return; }
       const run = running[0];
       const seconds = run.activityUntil ? Math.round((new Date(run.activityUntil) - Date.now()) / 1000) : 0;
-      byId('now').textContent = (seconds > 0 ? 'Next page in ' + seconds + ' seconds.' : run.activity ?? 'Starting.')
+      byId('now').textContent = (seconds > 0 ? 'I go on in ' + seconds + ' seconds.' : run.activity ?? 'Starting.')
         + (today.minutesLeft ? ' About ' + plural(today.minutesLeft, 'minute') + ' left.' : '');
     }
 
@@ -158,13 +203,18 @@
       const news = await call('/api/portals/today');
       const events = await Promise.all(news.runs.map(run => call('/api/portals/runs/' + run.id + '/events')));
       today = news;
-      story = events.flat().filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind)).sort((a, b) => a.id - b.id);
+      const storyOf = purpose => events.filter((list, i) => news.runs[i].purpose === purpose).flat()
+        .filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind)).sort((a, b) => a.id - b.id);
+      story = storyOf('SEARCH');
+      applyStory = storyOf('APPLY');
       const running = today.runs.filter(run => run.status === 'RUNNING');
       const ready = today.jobs.filter(job => isReady(job, today.goodFrom));
       drawTop(running, ready);
-      drawLook(running);
-      drawRead(running);
+      const searching = running.filter(run => run.purpose === 'SEARCH');
+      drawLook(searching);
+      drawRead(searching);
       drawChoose(ready);
+      drawSend(ready);
       drawNow();
     }
 

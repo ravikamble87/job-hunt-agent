@@ -21,7 +21,8 @@
       <label>Show <select id="show">
         <option value="ready">Good jobs to choose from</option>
         <option value="chosen">Ticked by me</option>
-        <option value="self">Apply on the company website</option>
+        <option value="self">Waiting for you: apply yourself or check</option>
+        <option value="applied">Applied</option>
         <option value="read">All opened jobs</option>
         <option value="all">All jobs</option>
       </select></label>
@@ -52,14 +53,17 @@
     const FILTERS = {
       ready: job => isReady(job, news.goodFrom),
       chosen: job => job.decision === 'CHOSEN',
-      self: job => job.applyHere === false,
+      self: job => isForUser(job, news.goodFrom),
+      applied: job => job.claimedOn && job.claimStatus !== 'UNCONFIRMED',
       read: job => job.read,
       all: () => true
     };
 
     function state(job) {
-      if (job.claimedOn) return 'Already applied through ' + job.claimedOn;
+      if (job.claimStatus === 'UNCONFIRMED') return 'Not sure whether it was sent. Please check on ' + job.claimedOn;
+      if (job.claimedOn) return 'Applied through ' + job.claimedOn;
       if (job.decision === 'REJECTED') return 'Not interested';
+      if (job.manualReason) return 'Apply yourself';
       if (job.decision === 'CHOSEN') return 'Ticked';
       if (!job.read) return 'Page not opened, first points only';
       if (job.applyHere === false) return 'Apply yourself on the company website';
@@ -77,8 +81,9 @@
       const line = element('tr', null, job.id === shownId ? 'shown' : '');
       const box = element('input');
       box.type = 'checkbox';
-      box.checked = job.decision === 'CHOSEN';
-      box.disabled = Boolean(job.claimedOn) || job.applyHere === false;
+      // Ticking a job again that was left to the user means: try again.
+      box.checked = job.decision === 'CHOSEN' && !job.manualReason;
+      box.disabled = Boolean(job.claimedOn) || job.applyHere === false || !(job.score >= news.goodFrom);
       box.setAttribute('aria-label', 'Apply to ' + job.title);
       box.addEventListener('change', () => save(job, box.checked ? 'CHOSEN' : null));
       const tick = element('td');
@@ -107,13 +112,26 @@
         link.rel = 'noopener noreferrer';
         actions.append(link);
       }
+      const tell = (text, sent) => {
+        const button = element('button', text);
+        button.type = 'button';
+        button.addEventListener('click', async () => {
+          try {
+            await call('/api/portals/jobs/' + job.id + '/applied?sent=' + sent, 'POST');
+            await refresh();
+          } catch (error) { showError(error); }
+        });
+        actions.append(button);
+      };
+      if (!job.claimedOn || job.claimStatus === 'UNCONFIRMED') tell('I applied', true);
+      if (job.claimStatus === 'UNCONFIRMED') tell('It was not sent', false);
       const rejected = job.decision === 'REJECTED';
       const no = element('button', rejected ? 'Interested after all' : 'Not interested');
       no.type = 'button';
       no.addEventListener('click', () => save(job, rejected ? null : 'REJECTED'));
       actions.append(no);
       return [element('h2', job.title), element('div', [job.company, job.location, job.experience].filter(Boolean).join(' · '),
-        'quiet'), element('p', (job.score ?? '?') + ' of 10. ' + state(job) + '.'), element('h3', 'Why these points'), reasons,
+        'quiet'), element('p', (job.score ?? '?') + ' of 10. ' + state(job) + '.'), element('p', job.manualReason ?? ''), element('h3', 'Why these points'), reasons,
         actions];
     }
 
@@ -122,7 +140,7 @@
       const jobs = news.jobs.filter(FILTERS[byId('show').value])
         .filter(job => !byId('portal').value || job.portal === byId('portal').value)
         .filter(job => words.every(word => [job.title, job.company, job.location].join(' ').toLowerCase().includes(word)));
-      byId('count').textContent = jobs.length ? jobs.length + ' of ' + news.jobs.length + ' jobs. Your ticks are kept until applying is built.'
+      byId('count').textContent = jobs.length ? jobs.length + ' of ' + news.jobs.length + ' jobs. Applying starts on the Today page.'
         : 'No job fits. Try "All jobs", or look for jobs on the Today page.';
       drawIfChanged(byId('jobs'), [shownId, jobs], () => jobs.map(row));
       drawIfChanged(byId('details'), news.jobs.find(job => job.id === shownId) ?? null, details);
@@ -142,6 +160,8 @@
       setTimeout(keepFresh, 5000);
     }
 
+    const wanted = new URLSearchParams(location.search).get('show');
+    if (wanted in FILTERS) byId('show').value = wanted;
     byId('days').addEventListener('change', () => refresh().catch(showError));
     ['words', 'show', 'portal'].forEach(id => byId(id).addEventListener('input', () => { if (news) draw(); }));
     keepFresh();
