@@ -6,8 +6,9 @@ import java.nio.file.Path;
 import java.util.stream.Stream;
 
 import com.jobhuntagent.app.JobHuntAgentAppApplication;
-import com.jobhuntagent.domain.JobPortal;
+import com.jobhuntagent.domain.ApplyMode;
 import com.jobhuntagent.domain.LlmProvider;
+import com.jobhuntagent.domain.LlmTask;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -45,12 +46,14 @@ class SettingsStartupTest {
 		try (ConfigurableApplicationContext context = start(filledIn())) {
 			JobHuntSettings settings = context.getBean(JobHuntSettings.class);
 
-			assertThat(settings.caps()).isEqualTo(new JobHuntSettings.Caps(10, 100, 5, 5));
-			assertThat(settings.matching().minimumScore()).isEqualTo(8);
-			assertThat(settings.llm().roles().fast())
-				.isEqualTo(new LlmSettings.Model(LlmProvider.OLLAMA, "qwen2.5:7b"));
-			assertThat(settings.portals()).extracting(JobHuntSettings.Portal::name)
-				.containsExactly(JobPortal.values());
+			assertThat(settings.apply()).isEqualTo(new JobHuntSettings.Apply(ApplyMode.APPROVE_FIRST, 8, 100, 1, 1));
+			assertThat(settings.run().maxParallelPortals()).isEqualTo(4);
+			assertThat(settings.llm().models().pinned(LlmTask.DRAFT)).isEmpty();
+			assertThat(settings.llm().gemini().enabled()).isFalse();
+			assertThat(settings.portals()).hasSize(10)
+				.filteredOn(portal -> !portal.enabled())
+				.extracting(PortalSettings::name)
+				.containsExactly("linkedin");
 			assertThat(settings.paths().trackerFile()).isAbsolute().endsWithRaw(Path.of("private/trackers/tracker.xlsx"));
 		}
 	}
@@ -67,15 +70,16 @@ class SettingsStartupTest {
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			minimum-score: 8          | minimum-score: 11         | jobhunt.matching.minimum-score must be less than
-			minimum-score: 8          | minimum-score: high       | jobhunt.matching.minimum-score has a value of the wrong type
-			minimum-score: 8          | minimum-scor: 8           | jobhunt.matching.minimum-scor is not a known setting
-			applies-total: 100        | applies-total: -1         | jobhunt.caps.applies-total must be greater than
-			auto-apply: false         | auto-apply: true          | must be false for LinkedIn
-			name: foundit             | name: naukri              | must list each portal only once
-			name: foundit             | name: monster             | jobhunt.portals[1].name has a value of the wrong type
-			jobhuntagent_test         | jobhuntagent              | jobhunt.database.test-url must name a database that ends in _test
-			provider: ollama          | provider: openai          | jobhunt.llm.roles.fast.provider has a value of the wrong type
+			min-match-score: 8              | min-match-score: 11             | jobhunt.apply.min-match-score must be less than
+			min-match-score: 8              | min-match-score: high           | jobhunt.apply.min-match-score has a value of the wrong type
+			min-match-score: 8              | min-match-scor: 8               | jobhunt.apply.min-match-scor is not a known setting
+			total-daily-cap: 100            | total-daily-cap: -1             | jobhunt.apply.total-daily-cap must be greater than
+			mode: APPROVE_FIRST             | mode: ALWAYS                    | jobhunt.apply.mode has a value of the wrong type
+			max-parallel-portals: 4         | max-parallel-portals: 0         | jobhunt.run.max-parallel-portals must be greater than
+			name: foundit                   | name: naukri                    | must list each portal only once
+			name: foundit                   | name: Found It                  | must be lower-case letters
+			url: https://www.foundit.in     | url: foundit.in                 | must start with https://
+			jobhuntagent_test               | jobhuntagent                    | jobhunt.database.test-url must name a database that ends in _test
 			""")
 	void aMistakeIsNamed(String original, String replacement, String message, CapturedOutput output)
 			throws IOException {
@@ -85,6 +89,49 @@ class SettingsStartupTest {
 		assertDoesNotStart(content.replaceFirst(original, replacement));
 
 		assertThat(output).contains(message);
+	}
+
+	@Test
+	void linkedinAllowsOnlyEasyApply(CapturedOutput output) throws IOException {
+		String content = filledIn();
+		int linkedin = content.indexOf("- name: linkedin");
+
+		assertDoesNotStart(content.substring(0, linkedin) + content.substring(linkedin).replace("EASY_APPLY", "BULK"));
+
+		assertThat(output).contains("must have EASY_APPLY as the only apply method of LinkedIn");
+	}
+
+	@Test
+	void aPortalCanDifferFromTheGeneralLimits() throws IOException {
+		String content = filledIn().replaceFirst("name: naukri", "name: naukri\n      auto-per-day: 25\n      manual-per-day: 0")
+			.replaceFirst("name: foundit", "name: foundit\n      auto-per-day: 3");
+		try (ConfigurableApplicationContext context = start(content)) {
+			JobHuntSettings settings = context.getBean(JobHuntSettings.class);
+
+			// 25 is more than the daily cap of the portal, which is 10.
+			assertThat(settings.portals()).extracting(portal -> portal.autoLimit(settings.apply()))
+				.startsWith(10, 3, 1);
+			assertThat(settings.portals()).extracting(portal -> portal.manualLimit(settings.apply()))
+				.startsWith(0, 1, 1);
+		}
+	}
+
+	@Test
+	void aModelCanBePinnedAndGeminiTurnedOn(CapturedOutput output) throws IOException {
+		String gemini = "gemini:\n      api-key: hidden\n";
+		assertDoesNotStart(filledIn().replace("claude:\n", gemini + "    claude:\n"));
+		assertThat(output).contains("needs a model when api-key is set").doesNotContain("hidden");
+
+		String content = filledIn().replace("claude:\n", gemini
+				+ "      model: some-model\n    models:\n      draft:\n        provider: claude\n        model: sonnet\n    claude:\n");
+		try (ConfigurableApplicationContext context = start(content)) {
+			LlmSettings llm = context.getBean(LlmSettings.class);
+
+			assertThat(llm.gemini().enabled()).isTrue();
+			assertThat(llm.toString()).doesNotContain("hidden");
+			assertThat(llm.models().pinned(LlmTask.DRAFT))
+				.contains(new LlmSettings.Model(LlmProvider.CLAUDE, "sonnet"));
+		}
 	}
 
 	@Test
@@ -118,6 +165,7 @@ class SettingsStartupTest {
 
 	private static String filledIn() throws IOException {
 		return Files.readString(EXAMPLE)
+			.replace("\r\n", "\n")
 			.replace("run-trigger-token: change-me", "run-trigger-token: " + TOKEN)
 			.replace(": change-me", ": filled-in");
 	}

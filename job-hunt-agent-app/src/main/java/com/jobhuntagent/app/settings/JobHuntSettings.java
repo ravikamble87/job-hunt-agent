@@ -2,7 +2,7 @@ package com.jobhuntagent.app.settings;
 
 import java.util.List;
 
-import com.jobhuntagent.domain.JobPortal;
+import com.jobhuntagent.domain.ApplyMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
@@ -26,8 +26,9 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "jobhunt", ignoreUnknownFields = false)
 public record JobHuntSettings(@NotBlank @Email String applicationEmail, @Valid @DefaultValue Server server,
 		@NotNull @Valid LoginSettings login, @NotNull @Valid DatabaseSettings database,
-		@Valid @DefaultValue PathSettings paths, @Valid @DefaultValue Caps caps, @Valid @DefaultValue Matching matching,
-		@Valid @NotNull LlmSettings llm, @NotEmpty List<@Valid Portal> portals) {
+		@Valid @DefaultValue PathSettings paths, @Valid @DefaultValue Run run, @Valid @DefaultValue Apply apply,
+		@Valid @DefaultValue Linkedin linkedin, @NotNull @Valid LlmSettings llm,
+		@NotEmpty List<@Valid PortalSettings> portals) {
 
 	/** Marks values that were copied from the example file and never filled in. */
 	static final String FILLED_IN = "(?s)(?!change-me).*";
@@ -36,27 +37,26 @@ public record JobHuntSettings(@NotBlank @Email String applicationEmail, @Valid @
 
 	@AssertTrue(message = "must list each portal only once")
 	public boolean isPortalsUnique() {
-		return portals == null || portals.stream().map(Portal::name).distinct().count() == portals.size();
+		return portals == null || portals.stream().map(PortalSettings::name).distinct().count() == portals.size();
 	}
 
 	public record Server(@DefaultValue("8080") @Min(1) @Max(65535) int port) {
 	}
 
+	public record Run(@DefaultValue("4") @Min(1) @Max(10) int maxParallelPortals) {
+	}
+
+	/**
+	 * Limits are per Indian calendar day. {@code totalDailyCap} 0 means no limit in total; for
+	 * the values per portal, 0 means none.
+	 */
+	public record Apply(@DefaultValue("APPROVE_FIRST") @NotNull ApplyMode mode,
+			@DefaultValue("8") @Min(1) @Max(10) int minMatchScore, @DefaultValue("100") @Min(0) int totalDailyCap,
+			@DefaultValue("1") @Min(0) int autoPerPortal, @DefaultValue("1") @Min(0) int manualPerPortal) {
+	}
+
 	/** Limits per Indian calendar day; 0 turns the action off. */
-	public record Caps(@DefaultValue("10") @Min(0) int appliesPerPortal, @DefaultValue("100") @Min(0) int appliesTotal,
-			@DefaultValue("5") @Min(0) int linkedinInvites, @DefaultValue("5") @Min(0) int linkedinMessages) {
-	}
-
-	public record Matching(@DefaultValue("8") @Min(1) @Max(10) int minimumScore) {
-	}
-
-	public record Portal(@NotNull JobPortal name, boolean autoApply) {
-
-		@AssertTrue(message = "must be false for LinkedIn, which is only refreshed")
-		public boolean isAutoApplyAllowed() {
-			return name != JobPortal.LINKEDIN || !autoApply;
-		}
-
+	public record Linkedin(@DefaultValue("5") @Min(0) int dailyInvites, @DefaultValue("5") @Min(0) int dailyMessages) {
 	}
 
 }

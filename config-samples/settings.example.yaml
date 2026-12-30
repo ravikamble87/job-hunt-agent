@@ -3,7 +3,7 @@
 # starts and lists all problems.
 #
 # An environment variable overrides a setting: write the name in capitals, dots as underscores,
-# and leave out dashes. Example: jobhunt.caps.applies-total is JOBHUNT_CAPS_APPLIESTOTAL.
+# and leave out dashes. Example: jobhunt.apply.total-daily-cap is JOBHUNT_APPLY_TOTALDAILYCAP.
 # Put passwords in single quotes; write a single quote inside them twice. "${" is not allowed.
 
 jobhunt:
@@ -44,35 +44,41 @@ jobhunt:
     candidate-answers: candidate-answers.yaml
     # The folder with profile-facts.yaml and keyword-bank.yaml; "." is the private folder itself.
     profile: .
+    # Exports and the copy of the tracker are written here.
+    output: output
     # An empty folder in which the AI runs.
     agent-work: agent-work
 
-  # Limits per day (Indian time). 0 turns the action off.
-  caps:
-    applies-per-portal: 10
-    applies-total: 100
-    linkedin-invites: 5
-    linkedin-messages: 5
+  run:
+    # Portals that are worked on at the same time. Inside a portal it is always one job at a time.
+    max-parallel-portals: 4
 
-  matching:
-    # Jobs with a lower score (1 to 10) are not proposed.
-    minimum-score: 8
+  # All limits are per day, in Indian time.
+  apply:
+    # APPROVE_FIRST: you tick the jobs before the agent applies.
+    # AUTO: the agent applies to every job with at least min-match-score.
+    mode: APPROVE_FIRST
+    # 1 to 10.
+    min-match-score: 8
+    # All portals together; 0 means no limit in total.
+    total-daily-cap: 100
+    # Jobs per portal that the agent applies to, and jobs it leaves to you with a link.
+    # Start small and raise them slowly.
+    auto-per-portal: 1
+    manual-per-portal: 1
+
+  # Per day; 0 turns the action off.
+  linkedin:
+    daily-invites: 5
+    daily-messages: 5
 
   llm:
-    # The provider is claude or ollama. Claude models: haiku, sonnet, opus or a full model name.
-    roles:
-      # Cheap, simple tasks.
-      fast:
-        provider: ollama
-        model: "qwen2.5:7b"
-      # Research and drafts.
-      smart:
-        provider: claude
-        model: sonnet
-      # Checks the work of the others.
-      judge:
-        provider: claude
-        model: opus
+    # The app picks the cheapest model that is good enough. To pin one for a kind of task (score,
+    # extract, research, draft, judge), name its provider (claude, ollama, gemini) and model:
+    # models:
+    #   draft:
+    #     provider: claude
+    #     model: sonnet
     claude:
       # The Claude Code program: a name on the PATH, or a full path.
       command: claude
@@ -83,29 +89,61 @@ jobhunt:
       timeout: 5m
     ollama:
       base-url: http://localhost:11434
+      model: "qwen2.5:7b"
+    # Optional, free tier. Without a key Gemini is not used.
+    # gemini:
+    #   api-key: change-me
+    #   model: change-me
     # Rupees per dollar, for the cost estimates. Update it now and then.
     usd-to-inr: 85
 
-  # Remove a portal to leave it out. auto-apply allows applying to jobs you have approved.
+  # One entry per portal. The agent never applies on a company's own site; such jobs are left to you.
+  # apply-methods: BULK, QUICK, EASY_APPLY or ONE_BY_ONE. Optional, with their defaults:
+  #   enabled: true
+  #   daily-cap: 10            the most applications in a day, whatever is set elsewhere
+  #   min-delay-seconds: 30    the pause between two jobs is random between these two
+  #   max-delay-seconds: 90
+  #   auto-per-day, manual-per-day: this portal's own values instead of apply.*-per-portal
   portals:
     - name: naukri
-      auto-apply: true
+      url: https://www.naukri.com
+      apply-methods: [BULK, QUICK]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: foundit
-      auto-apply: true
+      url: https://www.foundit.in
+      apply-methods: [BULK, QUICK]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: indeed
-      auto-apply: true
+      url: https://in.indeed.com
+      apply-methods: [EASY_APPLY]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: hirist
-      auto-apply: true
+      url: https://www.hirist.tech
+      apply-methods: [ONE_BY_ONE]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: cutshort
-      auto-apply: true
+      url: https://cutshort.io
+      apply-methods: [QUICK]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: instahyre
-      auto-apply: true
+      url: https://www.instahyre.com
+      apply-methods: [QUICK]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: wellfound
-      auto-apply: true
+      url: https://wellfound.com
+      apply-methods: [QUICK]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: weekday
-      auto-apply: true
+      url: https://www.weekday.works
+      apply-methods: [QUICK]
+      search-queries: ["Java Technical Lead", "Java Architect"]
     - name: iimjobs
-      auto-apply: true
-    # LinkedIn is only refreshed; true is rejected.
+      url: https://www.iimjobs.com
+      apply-methods: [ONE_BY_ONE]
+      search-queries: ["Java Technical Lead", "Java Architect"]
+    # LinkedIn forbids automation and may restrict your account. Turn it on only if you accept that.
     - name: linkedin
-      auto-apply: false
+      url: https://www.linkedin.com
+      enabled: false
+      apply-methods: [EASY_APPLY]
+      search-queries: ["Java Technical Lead", "Java Architect"]

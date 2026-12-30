@@ -15,7 +15,8 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 		@DefaultValue("accelerators") @NotBlank String accelerators,
 		@DefaultValue("resume/resume.pdf") @NotBlank String resume,
 		@DefaultValue("candidate-answers.yaml") @NotBlank String candidateAnswers,
-		@DefaultValue(".") @NotBlank String profile, @DefaultValue("agent-work") @NotBlank String agentWork) {
+		@DefaultValue(".") @NotBlank String profile, @DefaultValue("output") @NotBlank String output,
+		@DefaultValue("agent-work") @NotBlank String agentWork) {
 
 	public Path trackerFile() {
 		return resolve(tracker);
@@ -24,6 +25,11 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 	/** The folder with profile-facts.yaml and keyword-bank.yaml. */
 	public Path profileFolder() {
 		return resolve(profile);
+	}
+
+	/** Where the app writes its exports and the copy of the tracker. */
+	public Path outputFolder() {
+		return resolve(output);
 	}
 
 	/** The working directory of AI subprocesses. */
