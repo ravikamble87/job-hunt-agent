@@ -39,8 +39,8 @@ job-hunt-agent/
 ├─ job-hunt-agent-domain/      domain enums and records
 ├─ job-hunt-agent-app/         Spring Boot application and Dockerfile
 ├─ config-samples/             sample profile files and their format
-├─ deploy/                     Docker Compose stack and its settings
-├─ scripts/                    the command that starts the daily run
+├─ deploy/                     optional Docker Compose stack
+├─ scripts/                    database setup, daily run and Git hooks
 ├─ docs/adr/                   architecture decision records: what was chosen and why
 ├─ docs/dev-log/               build journal: what was built, what broke, how it was fixed
 └─ .github/workflows/          CI pipeline
@@ -48,13 +48,13 @@ job-hunt-agent/
 
 ## Run locally
 
-**Prerequisites:** JDK 21, Docker Desktop (running), and optionally Ollama for local models.
+**Prerequisites:** JDK 21 and PostgreSQL 15 on Windows, and optionally Ollama for local models. Docker is not needed to run the app; the tests use it only where no local test database is set up.
 
 ```bash
 git clone https://github.com/ravikamble87/job-hunt-agent.git
 cd job-hunt-agent
 
-# Build and run tests (Testcontainers starts PostgreSQL)
+# Build and run tests
 ./mvnw -B clean verify
 
 # Build the container image
@@ -63,30 +63,27 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 
 ### Start the app and the daily run
 
-> Being moved away from Docker: `scripts/setup-postgres.ps1` and `private/settings.yaml` are ready, `run-daily.ps1` follows. Until then the steps below do not work with the current code.
+1. In PowerShell as administrator, prepare the database. This also creates `private/settings.yaml`, which Git ignores:
 
-1. Copy `deploy/.env.example` to `deploy/.env` (gitignored) and fill it in:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1
+   ```
 
-   | Setting | Meaning |
-   | --- | --- |
-   | `POSTGRES_PASSWORD` | any password for the local database |
-   | `POSTGRES_HOST_PORT`, `APP_HOST_PORT` | ports on this machine |
-   | `TRACKER_DIR`, `TRACKER_FILE` | folder and name of the Excel tracker; mounted read-only |
-   | `PROFILE_CONFIG_DIR` | private folder with `profile-facts.yaml` and `keyword-bank.yaml` ([format](config-samples/README.md)); mounted read-only |
-   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client of type "Web application" with the redirect URI `http://localhost:8080/login/oauth2/code/google` |
-   | `ALLOWED_EMAIL` | the only Google account that may sign in |
-   | `RUN_TRIGGER_TOKEN` | at least 32 random characters; works only for starting runs |
+2. Fill in the rest of `private/settings.yaml`; every setting is explained in it. Put `profile-facts.yaml` and `keyword-bank.yaml` into `private/` ([format](config-samples/README.md)).
 
-2. With Docker Desktop running, start today's run:
+3. Start today's run:
 
    ```powershell
    .\scripts\run-daily.ps1                    # all steps
    .\scripts\run-daily.ps1 -Mode ActiveOnly   # active processes only
+   .\scripts\run-daily.ps1 -Stop              # stop the app, e.g. after changing a setting
    ```
 
    Run it again to resume a failed run. The script opens the run viewer in the browser; `-NoBrowser` prevents that.
 
-3. Open <http://localhost:8080>, sign in, and import the tracker from the start page. "Check the tracker import" shows what would change without storing anything.
+4. Open <http://localhost:8080>, sign in, and import the tracker from the start page. "Check the tracker import" shows what would change without storing anything.
+
+The `Dockerfile` and `deploy/docker-compose.yaml` are optional and not part of the daily run.
 
 ## Roadmap
 

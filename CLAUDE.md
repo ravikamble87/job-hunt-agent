@@ -10,7 +10,7 @@ Status: Phase 1 is done, Phase 2 (GenAI) has started with the run viewer. Workin
 
 ## Commands
 
-Run everything from the repository root; the modules depend on the parent POM and each other. Tests need Docker running (Testcontainers).
+Run everything from the repository root; the modules depend on the parent POM and each other. Tests use the local test database if `private/settings.yaml` exists (`LocalTestDatabase`, one schema per context), otherwise and on CI a container (needs Docker).
 
 ```bash
 # Build and run all tests (CI runs the same without clean)
@@ -25,18 +25,16 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 # Optional: PostgreSQL in Docker instead of the native one (copy deploy/.env.example to deploy/.env first)
 docker compose -f deploy/docker-compose.yaml up -d
 
-# Build and start the app in Compose and trigger today's run (PowerShell)
+# Build and start the app and trigger today's run, without Docker (PowerShell); -Stop ends the app
 .\scripts\run-daily.ps1
 ```
 
 Keep the quotes around `-D` arguments containing dots: Windows PowerShell splits them otherwise. No linter is configured.
 
-To run the app outside Compose, either:
+To run the app from the IDE, either:
 
-- Run `TestJobHuntAgentAppApplication` (test sources), which starts its own throwaway Postgres through Testcontainers.
-- Run `JobHuntAgentAppApplication` against the Compose Postgres. `DB_PASSWORD` is required; `DB_PORT`, `DB_NAME` and `DB_USER` have defaults. The app does not read `deploy/.env`, so these must match its `POSTGRES_*` values; in particular, set `DB_PORT` if `POSTGRES_HOST_PORT` is not 5432 (5432 is blocked on the Windows dev host).
-
-`JobHuntAgentAppApplication` also needs `PROFILE_CONFIG_DIR` (`config-samples` works), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ALLOWED_EMAIL` and `RUN_TRIGGER_TOKEN`; `TRACKER_XLSX_PATH` is needed only for the import. The test application and all tests take these from `src/test/resources/config/application.yml` (dummy values, sample profile), so Google login does not work there, and the working directory must be `job-hunt-agent-app`.
+- Run `TestJobHuntAgentAppApplication` (test sources, working directory `job-hunt-agent-app`): a throwaway database, dummy login values and the sample profile, so Google login does not work there.
+- Run `JobHuntAgentAppApplication` with the repository root as working directory. It reads `private/settings.yaml`; environment variables such as `JOBHUNT_SERVER_PORT` override it.
 
 Pass `-Duser.timezone=UTC` as a JVM option for both (see below).
 
@@ -89,7 +87,7 @@ Packages in the app module:
 - Flyway migrations are immutable once applied: add V5, V6..., never edit an old one. (V1 was changed once, before
   the first native database existed: ADR 0007.)
 - Tests for an interface are contract tests named after it (RunTrigger -> RunTriggerContractTest),
-  so any implementation can run them. Use Testcontainers, not H2.
+  so any implementation can run them. Use a real PostgreSQL (see Commands), not H2.
 - Concurrency guarantees come from the database (unique constraints, ON CONFLICT),
   not from Java synchronization.
 - Constructor injection only; no field @Autowired.

@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
-Starts the app if needed and triggers today's run.
+Starts the app if needed and triggers today's run. Needs no Docker.
 
 .DESCRIPTION
-Run it again after a failure to resume today's run. Settings come from deploy\.env
-(see deploy\.env.example); the log is in %LOCALAPPDATA%\job-hunt-agent.
+Checks PostgreSQL, builds and starts the app in the background, triggers the run and opens
+the run viewer. Run it again after a failure to resume today's run. Settings come from
+private\settings.yaml; the logs are in %LOCALAPPDATA%\job-hunt-agent.
 Exit code 0: the run was started, resumed or already exists. 1: something went wrong.
 
 .PARAMETER Mode
@@ -16,11 +17,14 @@ Only MANUAL resumes an unfinished run. LOGON and SCHEDULE are for Task Scheduler
 .PARAMETER NoBrowser
 Does not open the run viewer in the default browser.
 
+.PARAMETER Stop
+Only stops the app that this script started. Do this after changing settings or code.
+
 .EXAMPLE
 .\scripts\run-daily.ps1
 
 .EXAMPLE
-.\scripts\run-daily.ps1 -Mode ActiveOnly
+.\scripts\run-daily.ps1 -Stop
 #>
 # Keep this file plain ASCII: Windows PowerShell 5.1 misreads UTF-8 without a byte-order mark.
 [CmdletBinding()]
@@ -32,11 +36,11 @@ param(
     [string] $TriggerType = 'MANUAL',
 
     [ValidateRange(10, 1800)]
-    [int] $TimeoutSeconds = 180,
+    [int] $TimeoutSeconds = 120,
 
-    [string] $EnvFile,
+    [switch] $NoBrowser,
 
-    [switch] $NoBrowser
+    [switch] $Stop
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,12 +48,12 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $root = Split-Path -Parent $PSScriptRoot
-$composeFile = Join-Path $root 'deploy\docker-compose.yaml'
-if (-not $EnvFile) {
-    $EnvFile = Join-Path $root 'deploy\.env'
-}
+$settingsFile = Join-Path $root 'private\settings.yaml'
+$jar = Join-Path $root 'job-hunt-agent-app\target\job-hunt-agent-app-0.1.0-SNAPSHOT.jar'
 $logFolder = Join-Path $env:LOCALAPPDATA 'job-hunt-agent'
 $logFile = Join-Path $logFolder 'run-daily.log'
+$appLog = Join-Path $logFolder 'app.log'
+$pidFile = Join-Path $logFolder 'app.pid'
 
 function Write-Log([string] $Message) {
     Write-Host $Message
@@ -57,87 +61,153 @@ function Write-Log([string] $Message) {
     [IO.File]::AppendAllText($logFile, $line + [Environment]::NewLine)
 }
 
-function Read-EnvFile([string] $Path) {
-    $values = @{}
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
-        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
-            $values[$Matches[1]] = $Matches[2].Trim('"', "'")
+# Reads "section: name: value" from the settings file. Like in the app, an environment
+# variable such as JOBHUNT_SERVER_PORT wins.
+function Get-Setting([string] $Section, [string] $Name) {
+    $override = [Environment]::GetEnvironmentVariable(('JOBHUNT_{0}_{1}' -f $Section, $Name.Replace('-', '')).ToUpperInvariant())
+    if ($override) {
+        return $override
+    }
+    $inside = $false
+    foreach ($line in [IO.File]::ReadAllLines($settingsFile)) {
+        if ($line -match '^  [^\s#]') {
+            $inside = $line -match "^  ${Section}:"
+        }
+        elseif ($inside -and $line -match "^    ${Name}:\s*(.*?)\s*$") {
+            $value = $Matches[1]
+            if ($value -match "^'(.*)'`$") {
+                return $Matches[1].Replace("''", "'")
+            }
+            if ($value -match '^"(.*)"$') {
+                return $Matches[1]
+            }
+            return ($value -replace '\s+#.*$', '')
         }
     }
-    return $values
+    return $null
 }
 
-# Returns the output as lines; the exit code is in $LASTEXITCODE. Docker reports progress on
-# stderr, which PowerShell 5.1 turns into errors that would end the script under 'Stop'.
-function Invoke-Docker([string[]] $Arguments) {
+function Test-Port([string] $HostName, [int] $Port) {
+    $client = New-Object Net.Sockets.TcpClient
+    try {
+        $client.Connect($HostName, $Port)
+        return $true
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $client.Dispose()
+    }
+}
+
+function Test-Healthy([string] $BaseUrl) {
+    try {
+        return (Invoke-RestMethod -Uri "$BaseUrl/actuator/health" -TimeoutSec 5).status -eq 'UP'
+    }
+    catch {
+        return $false
+    }
+}
+
+# The app this script started, or nothing. Windows reuses process ids, so the command line
+# has to match too.
+function Get-StartedApp {
+    if (-not (Test-Path -LiteralPath $pidFile)) {
+        return
+    }
+    $id = [int] [IO.File]::ReadAllText($pidFile)
+    Get-CimInstance Win32_Process -Filter "ProcessId = $id" |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($jar) }
+}
+
+function Stop-App {
+    $app = Get-StartedApp
+    if ($app) {
+        Stop-Process -Id $app.ProcessId -Force
+        Wait-Process -Id $app.ProcessId -Timeout 30 -ErrorAction SilentlyContinue
+        Write-Log 'The app was stopped.'
+    }
+    else {
+        Write-Log 'No app started by this script is running.'
+    }
+    Remove-Item -LiteralPath $pidFile -ErrorAction SilentlyContinue
+}
+
+# Maven writes warnings to stderr, which PowerShell 5.1 turns into errors under 'Stop'.
+function Invoke-Build {
     $ErrorActionPreference = 'Continue'
-    & docker @Arguments 2>&1 | ForEach-Object { "$_" }
+    Push-Location $root
+    try {
+        $output = & .\mvnw.cmd -B -q -pl job-hunt-agent-app -am package -DskipTests 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) {
+            throw "The build failed:$([Environment]::NewLine)$(($output | Select-Object -Last 20) -join [Environment]::NewLine)"
+        }
+    }
+    finally {
+        Pop-Location
+    }
 }
 
-function Invoke-Compose([string[]] $Arguments) {
-    Invoke-Docker (@('compose', '--env-file', $EnvFile, '-f', $composeFile) + $Arguments)
-}
-
-function Wait-ForHealth([string] $BaseUrl) {
+function Start-App([string] $BaseUrl) {
+    # PostgreSQL rejects the time zone name that Java reports on Windows in India, hence UTC.
+    $app = Start-Process java -PassThru -WindowStyle Hidden -WorkingDirectory $root `
+        -ArgumentList '-Duser.timezone=UTC', '-jar', "`"$jar`"" `
+        -RedirectStandardOutput $appLog -RedirectStandardError "$appLog.err"
+    # Reading the handle now keeps the exit state available later.
+    [void] $app.Handle
+    [IO.File]::WriteAllText($pidFile, "$($app.Id)")
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
-        try {
-            $health = Invoke-RestMethod -Uri "$BaseUrl/actuator/health" -TimeoutSec 5
-            if ($health.status -eq 'UP') {
-                return
-            }
+        if (Test-Healthy $BaseUrl) {
+            return
         }
-        catch {
-            # Not ready yet. If the container is gone, waiting longer does not help.
-            $running = Invoke-Compose @('ps', '--status', 'running', '--quiet', 'app')
-            if (-not $running) {
-                $output = (Invoke-Compose @('logs', '--no-log-prefix', '--tail', '25', 'app')) -join [Environment]::NewLine
-                # Spring Boot explains known problems in a block after this line.
-                $output = ($output -split 'APPLICATION FAILED TO START\s+\*+\s+')[-1].Trim()
-                throw "The app stopped while starting:$([Environment]::NewLine)$output"
-            }
+        if ($app.HasExited) {
+            # Spring Boot explains known problems in a block after this line.
+            $output = [IO.File]::ReadAllText($appLog) + [IO.File]::ReadAllText("$appLog.err")
+            $output = ($output -split 'APPLICATION FAILED TO START\s+\*+\s+')[-1].Trim()
+            $output = (($output -split "`r?`n") | Select-Object -Last 25) -join [Environment]::NewLine
+            throw "The app stopped while starting:$([Environment]::NewLine)$output"
         }
-        Start-Sleep -Seconds 2
+        Start-Sleep -Seconds 1
     }
-    throw "The app was not ready after $TimeoutSeconds seconds."
+    throw "The app was not ready after $TimeoutSeconds seconds. See $appLog"
 }
 
 [void] (New-Item -ItemType Directory -Force -Path $logFolder)
 try {
-    if (-not (Test-Path -LiteralPath $EnvFile)) {
-        throw "$EnvFile not found. Copy deploy\.env.example to deploy\.env and fill it in."
+    if ($Stop) {
+        Stop-App
+        exit 0
     }
-    $settings = Read-EnvFile $EnvFile
-    foreach ($name in 'POSTGRES_PASSWORD', 'TRACKER_DIR', 'TRACKER_FILE', 'PROFILE_CONFIG_DIR',
-            'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'ALLOWED_EMAIL', 'RUN_TRIGGER_TOKEN') {
-        if (-not $settings[$name]) {
-            throw "$name is not set in $EnvFile (see deploy\.env.example)."
-        }
+    if (-not (Test-Path -LiteralPath $settingsFile)) {
+        throw 'private\settings.yaml not found. Run scripts\setup-postgres.ps1 first; it creates the file.'
     }
-    # Docker would create a missing folder, empty, instead of failing.
-    foreach ($name in 'TRACKER_DIR', 'PROFILE_CONFIG_DIR') {
-        if (-not (Test-Path -LiteralPath $settings[$name] -PathType Container)) {
-            throw "$name points to a folder that does not exist: $($settings[$name])"
-        }
+    $port = Get-Setting 'server' 'port'
+    if (-not $port) {
+        $port = '8080'
     }
-
-    [void] (Invoke-Docker @('info'))
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Docker is not running. Start Docker Desktop and try again.'
-    }
-
-    Write-Log 'Starting the app (the first build takes a few minutes)...'
-    # Building every time keeps the container in step with the code; without changes it takes seconds.
-    $output = Invoke-Compose @('up', '--detach', '--build', 'app')
-    if ($LASTEXITCODE -ne 0) {
-        throw "docker compose failed:$([Environment]::NewLine)$(($output | Select-Object -Last 25) -join [Environment]::NewLine)"
-    }
-
-    $port = if ($settings['APP_HOST_PORT']) { $settings['APP_HOST_PORT'] } else { '8080' }
     $baseUrl = "http://127.0.0.1:$port"
-    Wait-ForHealth $baseUrl
 
-    $headers = @{ 'X-Run-Trigger-Token' = $settings['RUN_TRIGGER_TOKEN'] }
+    if (Test-Healthy $baseUrl) {
+        Write-Log 'The app is already running.'
+    }
+    else {
+        if ((Get-Setting 'database' 'url') -notmatch '^jdbc:postgresql://([^:/?]+)(?::(\d+))?/') {
+            throw 'jobhunt.database.url in private\settings.yaml is missing or not a PostgreSQL address.'
+        }
+        $databaseHost = $Matches[1]
+        $databasePort = if ($Matches[2]) { [int] $Matches[2] } else { 5432 }
+        if (-not (Test-Port $databaseHost $databasePort)) {
+            throw "PostgreSQL does not answer on ${databaseHost}:$databasePort. Start its Windows service (postgresql-x64-15) and try again."
+        }
+        Write-Log 'Building the app...'
+        Invoke-Build
+        Write-Log 'Starting the app...'
+        Start-App $baseUrl
+    }
+
+    $headers = @{ 'X-Run-Trigger-Token' = (Get-Setting 'login' 'run-trigger-token') }
     $apiMode = if ($Mode -eq 'Full') { 'FULL' } else { 'ACTIVE_ONLY' }
     $run = Invoke-RestMethod -Method Post -Headers $headers -TimeoutSec 30 `
         -Uri "$baseUrl/api/runs/trigger?type=$TriggerType&mode=$apiMode"
