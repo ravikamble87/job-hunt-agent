@@ -25,6 +25,11 @@ public class SettingsConfig {
 		return settings.llm();
 	}
 
+	@Bean
+	ScoringSettings scoringSettings(JobHuntSettings settings) {
+		return settings.scoring();
+	}
+
 	/** Static, because it has to exist before any other bean. */
 	@Bean
 	static SettingsBeforeDatabase settingsBeforeDatabase() {

@@ -123,6 +123,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Language models](docs/dev-log/2026-12-30-phase-2-llm-gateways.md): Claude, Ollama and Gemini behind one client with a ledger, a daily cap and pauses
 - [Target architecture](docs/dev-log/2026-12-30-phase-2-target-architecture.md): the sweep, the people search and the guardrails, written down before they are built
 - [Claims and caps](docs/dev-log/2026-12-30-phase-2-claims-and-caps.md): no job applied to twice and no daily cap exceeded, guaranteed by the database
+- [Scoring and answers](docs/dev-log/2026-12-30-phase-2-scoring-and-answers.md): how well a job fits, and screening questions answered only from a file
 
 ## Architecture decisions
 

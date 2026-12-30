@@ -50,7 +50,7 @@ The V1 schema encodes most of the intended design:
 - `action_item`: proposed actions with their drafts. They outlive the run that created them (`ON DELETE SET NULL`), whereas run steps cascade.
 - `llm_cost_ledger`: one row per model call, written by `LlmClient` before the call so that running calls count towards the daily cap. `budget` is not enforced: no provider is paid per call (ADR 0008).
 
-The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`. V5 adds task type, outcome and duration to the ledger. V6 adds `job_posting`, `application_claim` (`UNIQUE (fingerprint)` **is** the guarantee against applying twice) and `daily_counter`.
+The V2 schema adds `company` (latest scores and bucket, unique on `lower(name)`) and `company_signal` (accumulating S.M.A.R.T signals). V3 adds the run deadline and the error and attempt number of a step. V4 adds `run_event`, the journal of a run, numbered per run through `daily_run.last_event_seq`. V5 adds task type, outcome and duration to the ledger. V6 adds `job_posting`, `application_claim` (`UNIQUE (fingerprint)` **is** the guarantee against applying twice) and `daily_counter`. V7 adds the score of a posting.
 
 Packages in the app module:
 
@@ -58,6 +58,8 @@ Packages in the app module:
 - `run`, viewer: steps tell their story through `StepContext` (`say`, `detail`, ...), in words a child understands; `RunEventJournal` stores it and `RunEventStreams` sends it to `static/run.html`. The texts of the steps are in `DailyStep`.
 - `llm`: `LlmClient` is the only way to a model; it chooses it, keeps limits, writes the ledger and the `PROMPT`/`MODEL_REPLY` events. Behind it one `LlmGateway` per provider (Claude CLI, Ollama, Gemini).
 - `sweep`: the morning sweep, in progress. An agent calls `ApplicationClaims.reserve` before it applies, and afterwards `confirm`, `markUnconfirmed` or `release`. Lock order: claim, portal counter, total.
+- `sweep`, scoring: `RuleJobScorer` with the words of the settings, then `BorderlineJobScorer` asks a model about 6 to 8.
+- `answers`: `ScreeningAnswers` answers form questions only from `private/candidate-answers.yaml`, without a model. `Unknown` means the job is left to the user.
 - `tracker`: Excel import. A dry run does the real writes and rolls them back. Unclear cells are reported, never guessed.
 - `profile`: the two YAML files, read and validated at startup; invalid files stop the app.
 - `company`: read side of the companies.
@@ -86,7 +88,7 @@ Packages in the app module:
 ## Rules the code does not show yet
 - Business dates (run_date, due dates, "today") are in Asia/Kolkata, computed from an
   injected java.time.Clock. Never call LocalDate.now() without a clock or zone.
-- Flyway migrations are immutable once applied: add V7, V8..., never edit an old one. (V1 was changed once, before
+- Flyway migrations are immutable once applied: add V8, V9..., never edit an old one. (V1 was changed once, before
   the first native database existed: ADR 0007.)
 - Tests for an interface are contract tests named after it (RunTrigger -> RunTriggerContractTest),
   so any implementation can run them. Use a real PostgreSQL (see Commands), not H2.

@@ -24,6 +24,7 @@ import com.jobhuntagent.app.sweep.ApplicationClaims.Reserved;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.AppliedBy;
 import com.jobhuntagent.domain.PosterType;
+import com.jobhuntagent.domain.ScoredBy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -198,7 +199,7 @@ class ApplicationClaimsTest {
 		FoundJob job = job("alpha", "1", "Java Lead");
 		JobPostings.Saved first = postings.save(job);
 		JobPostings.Saved second = postings.save(new FoundJob("alpha", "1", job.url(), "Java Architect", "Globex",
-				"Pune", null, PosterType.AGENCY, null));
+				"Pune", null, null, PosterType.AGENCY, null));
 
 		assertThat(first.isNew()).isTrue();
 		assertThat(second).isEqualTo(new JobPostings.Saved(first.id(), false));
@@ -209,9 +210,21 @@ class ApplicationClaimsTest {
 			.containsEntry("apply_method", null);
 	}
 
+	@Test
+	void aScoreIsStoredWithItsReasons() {
+		long id = postings.save(job("alpha", "1", "Java Lead")).id();
+		postings.saveScore(id, new JobScore(7, List.of("+3 level: lead", "\"quoted\""), ScoredBy.RULES));
+
+		assertThat(jdbcClient.sql("SELECT score, score_reasons ->> 1 AS second, scored_by FROM job_posting").query().singleRow())
+			.containsEntry("score", 7)
+			.containsEntry("second", "\"quoted\"")
+			.containsEntry("scored_by", "RULES");
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "ck_job_posting_poster_type, com.jobhuntagent.domain.PosterType",
 			"ck_job_posting_apply_method, com.jobhuntagent.domain.ApplyMethod",
+			"ck_job_posting_scored_by, com.jobhuntagent.domain.ScoredBy",
 			"ck_application_claim_status, com.jobhuntagent.domain.ClaimStatus",
 			"ck_application_claim_applied_by, com.jobhuntagent.domain.AppliedBy" })
 	void valuesInTheDatabaseMatchTheJavaEnums(String constraint, Class<? extends Enum<?>> type) {
@@ -227,7 +240,7 @@ class ApplicationClaimsTest {
 	}
 
 	private static FoundJob job(String portal, String id, String title) {
-		return new FoundJob(portal, id, "https://example.com/" + id, title, "Globex", "Pune", "About the job",
+		return new FoundJob(portal, id, "https://example.com/" + id, title, "Globex", "Pune", "12-18 Yrs", "About the job",
 				PosterType.COMPANY, ApplyMethod.QUICK);
 	}
 

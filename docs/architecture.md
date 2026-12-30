@@ -20,7 +20,8 @@ Two rules shape everything:
 | Daily run with resume, event journal, live run viewer | Built; its eight steps are placeholders |
 | Access to Claude, Ollama and Gemini, with ledger and daily cap | Built; not used by a step yet |
 | Morning sweep: job table, claims against double applications, caps | Built; nothing uses them yet |
-| Morning sweep: portals, scoring, applying | Planned, next; Naukri first |
+| Morning sweep: scoring, screening answers | Built; nothing uses them yet |
+| Morning sweep: portals, applying | Planned, next; Naukri first |
 | Jobs page, export, tracker copy | Planned, with the sweep |
 | Finding people | Planned |
 | Writing to people | Planned, last |

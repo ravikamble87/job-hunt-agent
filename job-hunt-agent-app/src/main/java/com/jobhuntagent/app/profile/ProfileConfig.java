@@ -14,4 +14,9 @@ class ProfileConfig {
 		return loader.load(paths.profileFolder());
 	}
 
+	@Bean
+	SkillNames skillNames(CandidateProfile profile) {
+		return SkillNames.of(profile);
+	}
+
 }

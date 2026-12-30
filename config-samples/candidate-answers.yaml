@@ -1,0 +1,103 @@
+# SAMPLE: everything here is invented. Copy this file to private/candidate-answers.yaml and
+# replace all values. The agent answers screening questions only from it, and never guesses.
+#
+#   - Leave a value empty ("") to say: skip any job that asks for this.
+#   - Never put a password here.
+#   - The app reads the file when it starts; a mistyped key is an error.
+
+identity:
+  full_name: Alex Example
+  application_email: you@example.com
+  phone: "+91 00000 00000"
+  current_city: Pune
+  current_state: Maharashtra
+  country: India
+  linkedin_url: https://www.linkedin.com/in/example
+  github_url: https://github.com/example
+  portfolio_url: ""
+  date_of_birth: ""
+
+work:
+  total_experience_years: 12
+  total_experience_months: 4
+  currently_employed: No
+  last_employer: Example Bank
+  last_title: Technical Lead
+  last_working_day: ""
+  notice_period: Immediate
+  can_join_within_days: 0
+  career_break_reason: ""
+  team_lead_experience: Led a team of five engineers
+  people_management_years: 2
+  # For "How many years of experience do you have with X?". "A / B" stands for both, so use it
+  # only if the number is true for each of them.
+  skill_years:
+    Java: 12
+    Spring: 10
+    Spring Boot: 7
+    Kafka: 4
+    Docker / Kubernetes: 5
+  domains: [Banking, FinTech]
+
+compensation:
+  current_ctc_numeric: ""
+  expected_ctc_numeric: ""
+  current_ctc_text: Happy to discuss
+  expected_ctc_text: As per market standards
+  salary_currency: INR
+
+preferences:
+  work_modes: [Remote, Hybrid]
+  locations: [Pune, Mumbai]
+  willing_to_relocate: Yes
+  willing_to_travel: Yes
+  shift_flexibility: No
+  employment_types: [Full-time]
+  preferred_titles: [Technical Lead, Principal Engineer]
+  # Not used: apply.min-match-score in settings.yaml decides.
+  min_match_score: 8
+
+eligibility:
+  authorized_to_work_in_india: Yes
+  requires_visa_sponsorship_india: No
+  has_passport: Yes
+  open_to_background_check: Yes
+
+education:
+  highest_degree: Bachelor of Engineering
+  university: Example University
+  graduation_year: 2012
+  percentage_or_cgpa: ""
+
+certifications:
+  - name: Example Certificate
+    issuer: Example Institute
+    date: 2025-01
+
+# Empty: "Prefer not to say" where a form offers it, otherwise the job is skipped.
+optional_demographics:
+  gender: ""
+  disability: ""
+
+standard_answers:
+  why_looking_for_change: I am looking for a hands-on role with more responsibility.
+  why_this_role: ""
+  summary_pitch: Technical lead with twelve years of Java in banking.
+  biggest_achievement: ""
+  cover_note_signature: Alex Example
+
+rules:
+  unknown_question: skip_job
+  # The agent never writes these phrases, and never says yes to a question that contains one.
+  never_claim:
+    - currently employed
+    - own business
+  outreach_tone: friendly and short
+  linkedin_note_max_chars: 300
+
+resume:
+  default_file: resume/resume.pdf
+  variants:
+    architect: ""
+    engineering_manager: ""
+    ai_engineer: ""

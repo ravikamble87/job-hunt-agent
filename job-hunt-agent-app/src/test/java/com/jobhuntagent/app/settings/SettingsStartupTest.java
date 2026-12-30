@@ -76,6 +76,7 @@ class SettingsStartupTest {
 			total-daily-cap: 100            | total-daily-cap: -1             | jobhunt.apply.total-daily-cap must be greater than
 			mode: APPROVE_FIRST             | mode: ALWAYS                    | jobhunt.apply.mode has a value of the wrong type
 			max-parallel-portals: 4         | max-parallel-portals: 0         | jobhunt.run.max-parallel-portals must be greater than
+			points: 3                       | points: 4                       | must have criteria whose points add up to 10
 			name: foundit                   | name: naukri                    | must list each portal only once
 			name: foundit                   | name: Found It                  | must be lower-case letters
 			url: https://www.foundit.in     | url: foundit.in                 | must start with https://

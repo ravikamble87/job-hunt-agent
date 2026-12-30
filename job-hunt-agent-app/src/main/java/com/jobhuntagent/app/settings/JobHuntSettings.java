@@ -27,7 +27,7 @@ import org.springframework.validation.annotation.Validated;
 public record JobHuntSettings(@NotBlank @Email String applicationEmail, @Valid @DefaultValue Server server,
 		@NotNull @Valid LoginSettings login, @NotNull @Valid DatabaseSettings database,
 		@Valid @DefaultValue PathSettings paths, @Valid @DefaultValue Run run, @Valid @DefaultValue Apply apply,
-		@Valid @DefaultValue Linkedin linkedin, @NotNull @Valid LlmSettings llm,
+		@NotNull @Valid ScoringSettings scoring, @Valid @DefaultValue Linkedin linkedin, @NotNull @Valid LlmSettings llm,
 		@NotEmpty List<@Valid PortalSettings> portals) {
 
 	/** Marks values that were copied from the example file and never filled in. */

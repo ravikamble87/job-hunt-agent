@@ -22,6 +22,10 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 		return resolve(tracker);
 	}
 
+	public Path candidateAnswersFile() {
+		return resolve(candidateAnswers);
+	}
+
 	/** The folder with profile-facts.yaml and keyword-bank.yaml. */
 	public Path profileFolder() {
 		return resolve(profile);

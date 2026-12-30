@@ -67,6 +67,38 @@ jobhunt:
     auto-per-portal: 1
     manual-per-portal: 1
 
+  # How a job gets its score from 0 to 10. The points have to add up to 10.
+  scoring:
+    # Your years of experience. Jobs that ask for much more or much less lose points.
+    experience-years: 12
+    # Only scores in this range are checked by a model, which may change them by 2 at most.
+    borderline-from: 6
+    borderline-to: 8
+    # A criterion gives its points if one of its words is found. With points-per-word it gives
+    # that much for each word, up to its points. title-only: looks only at the job title.
+    # required: without any of these words a job gets 3 at most. Other spellings of a skill
+    # come from keyword-bank.yaml.
+    criteria:
+      - name: level
+        points: 3
+        title-only: true
+        words: [Lead, Principal, Architect, Staff, Manager, Vice President, VP]
+      - name: core skills
+        points: 2
+        points-per-word: 1
+        required: true
+        words: [Java, Spring, Spring Boot, Microservices]
+      - name: platform
+        points: 2
+        points-per-word: 1
+        words: [Kafka, AWS, Kubernetes]
+      - name: domain
+        points: 2
+        words: [Capital Markets, Banking, Bank, FinTech, Payments, Trading]
+      - name: product company
+        points: 1
+        words: [Product Company, Product-based, GCC, Global Capability Center, Captive]
+
   # Per day; 0 turns the action off.
   linkedin:
     daily-invites: 5
