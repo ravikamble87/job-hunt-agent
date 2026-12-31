@@ -1,0 +1,12 @@
+# The app as a program of Windows (scripts\build-windows.ps1): no console, but an icon next to the clock.
+logging:
+  file:
+    name: ${LOCALAPPDATA:.}/job-hunt-agent/desktop.log
+  threshold:
+    console: "off"
+
+spring:
+  # At logon PostgreSQL may still be starting. Three seconds between two attempts.
+  flyway:
+    connect-retries: 20
+    connect-retries-interval: 3s

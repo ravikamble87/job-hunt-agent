@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LinkedIn posts - Job Hunt Agent</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <main>
+    <div class="top"><div>
+      <h1>LinkedIn posts</h1>
+      <p id="count" class="quiet" role="status"></p>
+    </div></div>
+    <p id="note" role="status"></p>
+    <div id="list"></div>
+  </main>
+  <script src="/app.js"></script>
+  <script>
+    'use strict';
+    function details(post) {
+      const links = element('p', null, 'buttons');
+      links.append(webLink(post.url, 'Open the post'), webLink(post.authorUrl, 'Open the profile of ' + post.author));
+      return [facts([['Written by', joined(post.author, post.authorRole)], ['Company', post.company], ['Job', post.role],
+        ['Skills', post.stack], ['Place', post.location], ['How to apply', post.howToApply]]), links,
+        element('h3', 'The post'), element('p', post.content, 'text')];
+    }
+
+    live(async () => {
+      const posts = await call('/api/linkedin/posts');
+      byId('count').textContent = posts.length ? plural(posts.length, 'hiring post') + ' of the last 30 days, best first. Click one to read it.'
+        : 'No hiring post found yet. The daily run looks for them.';
+      drawIfChanged(byId('list'), posts, () => posts.map(post => row('post.' + post.id, [element('b', post.score ?? '?', 'points'),
+        element('b', post.role ?? 'A job'), element('span', joined(post.company, post.location), 'quiet'), element('span', dayOf(post.foundAt), 'quiet')],
+        async () => [...details(post), ...await checks('job=' + post.jobId,
+          'subject=post:' + (/activity:(\d+)/.exec(post.url)?.[1] ?? ''))])));
+    });
+  </script>
+</body>
+</html>

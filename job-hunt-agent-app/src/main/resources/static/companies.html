@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Target companies - Job Hunt Agent</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <main>
+    <div class="top"><div>
+      <h1>Target companies</h1>
+      <p id="count" class="quiet" role="status"></p>
+    </div></div>
+    <p id="note" role="status"></p>
+    <div class="filters"><label>Show <select id="bucket">
+      <option value="">all</option>
+      <option value="TARGET_IMMEDIATELY">Write to them now</option>
+      <option value="MONITOR_CLOSELY">Watch them</option>
+      <option value="EARLY_SIGNAL">Early signs</option>
+    </select></label></div>
+    <div id="list"></div>
+    <p><button type="button" id="more" hidden>Show more</button></p>
+  </main>
+  <script src="/app.js"></script>
+  <script>
+    'use strict';
+    const BUCKETS = { TARGET_IMMEDIATELY: ['Now', 'good'], MONITOR_CLOSELY: ['Watch', 'work'], EARLY_SIGNAL: ['Early', ''] };
+    let pages = 1;
+
+    async function details(id) {
+      const company = await call('/api/companies/' + id);
+      const signals = element('ul');
+      signals.append(...company.signals.map(signal => {
+        const line = element('li', joined(signal.observedOn, signal.description) + ' ');
+        line.append(webLink(signal.sourceUrl, 'Source'));
+        return line;
+      }));
+      return [facts([['Branch', company.segment], ['City', company.city], ['Remote work', words(company.remoteModel)],
+        ['Signal score', company.signalScore], ['Chance score', company.opportunityScore], ['Hiring', company.hiringTimeline],
+        ['Notes', company.notes]]), webLink(company.careersUrl, 'Jobs page'), element('h3', 'Why this company'),
+        company.signals.length ? signals : element('p', 'No signs are stored.', 'quiet')];
+    }
+
+    const refresh = live(async () => {
+      const bucket = byId('bucket').value;
+      const parts = await Promise.all(Array.from({ length: pages }, (none, page) =>
+        call('/api/companies?size=50&page=' + page + (bucket ? '&bucket=' + bucket : ''))));
+      const companies = parts.flatMap(part => part.items);
+      const total = parts[0].totalItems;
+      byId('count').textContent = total ? plural(companies.length, 'company').replace('companys', 'companies') + ' of ' + total + ', best first.'
+        : 'No company yet. The daily run looks for them, or import your tracker on the Settings page.';
+      byId('more').hidden = companies.length >= total;
+      drawIfChanged(byId('list'), companies, () => companies.map(company => row('company.' + company.id,
+        [element('b', company.signalScore ?? '?', 'points'), element('b', company.name), badge(...(BUCKETS[company.bucket] ?? ['New', ''])),
+          element('span', joined(company.segment, company.city), 'quiet')], () => details(company.id))));
+    });
+    byId('bucket').addEventListener('change', () => { pages = 1; refresh(); });
+    byId('more').addEventListener('click', () => { pages++; refresh(); });
+  </script>
+</body>
+</html>

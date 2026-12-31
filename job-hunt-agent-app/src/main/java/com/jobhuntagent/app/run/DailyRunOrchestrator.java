@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
  * can stop another: whatever one could not do, the others still run.
  */
 @Service
-class DailyRunOrchestrator {
+class DailyRunOrchestrator implements RunStarter {
 
 	private static final Logger log = LoggerFactory.getLogger(DailyRunOrchestrator.class);
 
@@ -94,6 +94,11 @@ class DailyRunOrchestrator {
 			}));
 		}
 		return result;
+	}
+
+	@Override
+	public boolean startToday() {
+		return trigger(TriggerType.MANUAL).started();
 	}
 
 	/** Ends the phases that are going on. What they found stays, and a later trigger goes on from there. */

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings - Job Hunt Agent</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <main>
+    <div class="top"><h1>Settings</h1></div>
+    <p id="note" role="status"></p>
+    <h2>Gmail</h2>
+    <div id="gmail" class="buttons"></div>
+    <h2>Your tracker</h2>
+    <p class="quiet">Your own Excel file is only read, never changed.</p>
+    <div id="tracker" class="buttons"></div>
+    <h2>Services that cost money</h2>
+    <div id="paid"></div>
+    <h2>How good the AI models are</h2>
+    <div id="models"></div>
+    <h2>All settings</h2>
+    <p class="quiet">You change them in private\config\settings.yaml and portals.yaml. Then restart the app.</p>
+    <div id="settings"></div>
+  </main>
+  <script src="/app.js"></script>
+  <script>
+    'use strict';
+    function table(heads, lines) {
+      const box = element('div', null, 'list');
+      const node = element('table');
+      const head = element('tr');
+      head.append(...heads.map(text => { const cell = element('th', text); cell.scope = 'col'; return cell; }));
+      const top = element('thead');
+      top.append(head);
+      const body = element('tbody');
+      body.append(...lines.map(cells => { const line = element('tr'); line.append(...cells.map(cell => element('td', cell))); return line; }));
+      node.append(top, body);
+      box.append(node);
+      return box;
+    }
+
+    const imported = report => (report.dryRun ? 'Nothing was changed. It would be: ' : 'Done: ') + report.companiesInserted + ' new companies, '
+      + report.companiesUpdated + ' updated, ' + report.companiesUnchanged + ' the same, ' + report.skippedRows.length + ' rows left out.';
+    byId('tracker').append(
+      button('Check what an import would do', async () => showNote(imported(await call('/api/import/tracker?dryRun=true', 'POST')))),
+      button('Import my companies', async () => showNote(imported(await call('/api/import/tracker?dryRun=false', 'POST')))),
+      button('Write the Excel file now', async () => showNote('Written: ' + (await call('/api/export', 'POST')).file)));
+
+    const refresh = live(async () => {
+      const view = await call('/api/settings');
+      drawIfChanged(byId('gmail'), view.gmailConnected, () => {
+        if (view.gmailConnected) {
+          return [badge('Connected', 'good'), button('Disconnect', async () => { await call('/api/gmail/disconnect', 'POST'); await refresh(); })];
+        }
+        const link = element('a', 'Connect Gmail', 'button main');
+        link.href = '/api/gmail/connect';
+        return [badge('Not connected', 'you'), link];
+      });
+      drawIfChanged(byId('paid'), view.paidServices, () => view.paidServices.length ? view.paidServices.map(service => {
+        const line = element('p', null, 'buttons');
+        line.append(element('b', words(service.name)), badge(service.allowed ? 'Allowed' : 'Not allowed', service.allowed ? 'you' : ''),
+          button(service.allowed ? 'Do not allow any more' : 'Allow it', async () => {
+            await call('/api/settings/paid-services/' + service.name, service.allowed ? 'DELETE' : 'PUT');
+            await refresh();
+          }));
+        return line;
+      }) : element('p', 'None. Everything in use is free or part of your Claude plan.', 'quiet'));
+      drawIfChanged(byId('models'), view.scorecard, () => view.scorecard.length ? table(['Task', 'Model', 'Questions', 'Right', 'Seconds', 'Cost (₹)'],
+        view.scorecard.map(line => [words(line.taskType), line.model, line.calls, line.checks ? line.passed + ' of ' + line.checks : 'not checked',
+          line.seconds ?? '', line.costInr ?? ''])) : element('p', 'No model was asked yet.', 'quiet'));
+      drawIfChanged(byId('settings'), view.settings, () => {
+        const sections = [...new Set(view.settings.map(setting => setting.section))];
+        return sections.map(section => {
+          const lines = view.settings.filter(setting => setting.section === section);
+          const changed = lines.filter(setting => !setting.isDefault).length;
+          return row('settings.' + section, [element('b', section), element('span', changed ? changed + ' set by you' : 'all defaults', 'quiet')],
+            () => table(['Setting', 'Value', ''], lines.map(setting => [setting.name, setting.value, setting.isDefault ? 'default' : 'set by you'])));
+        });
+      });
+    });
+  </script>
+</body>
+</html>

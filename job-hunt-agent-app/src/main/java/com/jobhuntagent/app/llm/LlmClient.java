@@ -99,6 +99,24 @@ public class LlmClient {
 		return reasons;
 	}
 
+	/** The estimated cost of this month in rupees. */
+	public BigDecimal spentThisMonth() {
+		return ledger.spentThisMonth();
+	}
+
+	public int claudeCallsToday() {
+		return ledger.callsToday(LlmProvider.CLAUDE);
+	}
+
+	/** The configured services that cost money per call. The user has to allow each of them. */
+	public List<String> paidServices() {
+		return gateways.values()
+			.stream()
+			.filter(gateway -> gateway.configured() && gateway.paid())
+			.map(gateway -> gateway.provider().name())
+			.toList();
+	}
+
 	private String ask(Caller caller, LlmSettings.Model model, LlmRequest request)
 			throws LlmException, InterruptedException {
 		LlmProvider provider = model.provider();

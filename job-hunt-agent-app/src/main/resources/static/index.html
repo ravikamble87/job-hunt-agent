@@ -14,231 +14,103 @@
         <h1 id="headline" aria-live="polite">Opening your day...</h1>
         <p id="now" class="quiet"></p>
       </div>
-      <button type="button" id="start" class="main" disabled>Look for jobs</button>
-      <button type="button" id="stop" hidden>Stop</button>
+      <div class="buttons">
+        <button type="button" id="stop" hidden>Stop</button>
+        <button type="button" id="start" class="main" disabled>Trigger today's run</button>
+      </div>
     </div>
     <p id="note" role="status"></p>
-    <div id="stages"></div>
+    <div id="counts" class="tiles"></div>
+    <div id="phases"></div>
+    <h2>Used today</h2>
+    <div id="limits" class="tiles"></div>
   </main>
   <script src="/app.js"></script>
   <script>
     'use strict';
-    const MOST_SHOWN = 5;
-    const RUN_STATES = { RUNNING: 'looking', DONE: 'done', STOPPED: 'stopped', FAILED: 'problem' };
-    const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
-    let today = null;
-    let story = [];
-    let applyStory = [];
+    // Which agents belong to which phase. The phase in the middle is the work of the user.
+    const PHASE_OF = { PORTAL_REFRESH: 'PORTALS', PORTAL_SEARCH: 'PORTALS', LINKEDIN_POST_SCOUT: 'LINKEDIN_POSTS',
+      COMPANY_RESEARCH: 'TARGET_COMPANIES', LINKEDIN_JOB_SEARCH: 'TARGET_COMPANIES', LINKEDIN_CONTACT_FINDER: 'TARGET_COMPANIES',
+      INVITE_DRAFTER: 'LINKEDIN_POSTS', MESSAGE_DRAFTER: 'LINKEDIN_POSTS', EMAIL_DRAFTER: 'LINKEDIN_POSTS',
+      OUTREACH_SENDER: 'CONTACTS_AND_ACTIONS', EXPORTER: 'CLOSE_AND_EXPORT' };
+    let phases = [];
+    let run = null;
+    let agents = [];
 
-    function stage(number, title, unfolded) {
-      const section = element('section', null, 'stage');
-      const button = element('button');
-      button.type = 'button';
-      const badge = element('span', '', 'badge');
-      const summary = element('span', '', 'summary');
-      button.append(icon('M8 5l8 7-8 7'), element('span', number + '. ' + title), badge, summary);
-      const heading = element('h2');
-      heading.append(button);
-      const inside = element('div', null, 'inside');
-      const key = 'stage.' + number;
-      const show = open => { button.setAttribute('aria-expanded', String(open)); inside.hidden = !open; };
-      show((remembered(key) ?? String(unfolded)) === 'true');
-      button.addEventListener('click', () => { show(inside.hidden); remember(key, !inside.hidden); });
-      section.append(heading, inside);
-      byId('stages').append(section);
-      return { inside, set(state, kind, text) {
-        badge.textContent = state;
-        badge.className = 'badge ' + kind;
-        summary.textContent = text;
-      } };
+    function tile(number, text, page) {
+      const node = element(page ? 'a' : 'div', null, 'tile');
+      if (page) node.href = page;
+      node.append(element('b', number), element('span', text));
+      return node;
     }
 
-    const look = stage(1, 'Look for jobs', false);
-    const read = stage(2, 'Read and give points', true);
-    const choose = stage(3, 'You choose', true);
-    const send = stage(4, 'Apply', true);
-    for (const [number, title, text] of [[5, 'Find people', 'I will look for the recruiter or hiring manager of each job.'],
-        [6, 'Write messages', 'I will write drafts. Nothing will be sent before you say yes.']]) {
-      const later = stage(number, title, false);
-      later.set('Not built yet', '', '');
-      later.inside.append(element('p', text));
+    function agentRow(agent) {
+      return row('agent.' + agent.id, [stateBadge(agent.status), element('b', agent.portal), element('span', words(agent.agent)),
+        element('span', agent.activity ?? agent.message ?? '', 'quiet')], () => journal(agent.id));
     }
 
-    const searches = () => today.runs.filter(run => run.purpose === 'SEARCH');
-    const applying = () => today.runs.filter(run => run.purpose === 'APPLY');
-    const sum = field => searches().reduce((total, run) => total + run[field], 0);
-    const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
-
-    function drawLook(running) {
-      const trouble = searches().filter(run => run.status === 'STOPPED' || run.status === 'FAILED');
-      const searching = running.filter(run => run.jobsToRead === 0);
-      if (!searches().length) look.set('Not started', '', '');
-      else if (searching.length) look.set('Working', 'work', '');
-      else if (trouble.length) look.set('Please look', 'bad', trouble.map(run => run.portal).join(', '));
-      else look.set('Done', 'good', plural(sum('jobsFound'), 'job') + ' seen, ' + sum('jobsNew') + ' new');
-      drawIfChanged(look.inside, [today.portals, searches().map(run => [run.portal, run.status, run.message, run.jobsFound])],
-        () => today.portals.map(name => {
-          const run = searches().find(candidate => candidate.portal === name);
-          return element('p', name + ': ' + (run ? RUN_STATES[run.status] + ', ' + plural(run.jobsFound, 'job') + ' seen. '
-            + (run.message ?? '') : 'not started today.'));
-        }));
+    function phaseRow(info, counts) {
+      const state = run?.phases.find(phase => phase.phase === info.phase);
+      const mine = agents.filter(agent => PHASE_OF[agent.agent] === info.phase);
+      const box = element('section', null, 'phase');
+      const line = element('div', null, 'line');
+      const yours = info.phase === 'CONTACTS_AND_ACTIONS';
+      const working = mine.some(agent => agent.status === 'RUNNING');
+      line.append(yours && !working ? counts.toApprove ? badge('Needs you', 'you') : badge('Nothing to do', '')
+        : stateBadge(working ? 'RUNNING' : state?.status ?? (yours ? 'DONE' : null)), element('h2', info.number + '. ' + info.title));
+      const text = element('span', state?.message ?? info.explanation, 'quiet');
+      line.append(text);
+      box.append(line, ...mine.map(agentRow));
+      return box;
     }
 
-    function drawRead(running) {
-      const done = sum('jobsRead');
-      const planned = sum('jobsToRead');
-      if (planned === 0) read.set('Waiting', '', '');
-      else if (running.length) read.set('Working', 'work', done + ' of ' + planned + ' opened');
-      else read.set('Done', 'good', plural(done, 'job') + ' opened');
-      drawIfChanged(read.inside, [done, planned, running.map(run => [run.portal, run.activity]), story.length], () => {
-        const nodes = [];
-        if (planned > 0) {
-          const bar = element('progress');
-          bar.max = planned;
-          bar.value = done;
-          bar.setAttribute('aria-label', 'Job pages opened');
-          nodes.push(bar);
-        }
-        nodes.push(...running.map(run => element('p', 'Now on ' + run.portal + ': ' + (run.activity ?? 'starting.'))));
-        const list = element('ul', null, 'story');
-        list.append(...story.map(event => element('li', time.format(new Date(event.at)) + ' ' + event.message)));
-        nodes.push(story.length ? list : element('p', 'I open the pages of the jobs that look best, read them and give points.'));
-        return nodes;
-      });
-    }
-
-    function drawChoose(ready) {
-      const chosen = ready.filter(job => job.decision === 'CHOSEN').length;
-      if (!ready.length) choose.set('Waiting', '', 'Jobs with ' + today.goodFrom + ' points or more show up here');
-      else choose.set(chosen ? chosen + ' ticked' : 'Needs you', chosen ? 'good' : 'you', plural(ready.length, 'good job'));
-      drawIfChanged(choose.inside, ready, () => {
-        const rows = ready.slice(0, MOST_SHOWN).map(job => {
-          const row = element('div', null, 'pick');
-          const label = element('label');
-          const box = element('input');
-          box.type = 'checkbox';
-          box.checked = job.decision === 'CHOSEN';
-          box.addEventListener('change', () => decide(job, box.checked ? 'CHOSEN' : null).then(refresh)
-            .catch(error => { box.checked = !box.checked; showError(error); }));
-          const words = element('span');
-          words.append(element('span', job.title, 'title'),
-            element('span', [job.company, job.location, job.experience].filter(Boolean).join(' · '), 'quiet'));
-          label.append(box, element('span', job.score, 'points'), words);
-          row.append(label);
-          return row;
-        });
-        const all = element('a', 'See all jobs and why they got their points');
-        all.href = '/jobs.html';
-        const more = element('p');
-        more.append(all);
-        return [...rows, more];
-      });
-    }
-
-    function drawSend(ready) {
-      const chosen = ready.filter(job => job.decision === 'CHOSEN').length;
-      const runs = applying();
-      const active = runs.some(run => run.status === 'RUNNING');
-      const busy = today.runs.some(run => run.status === 'RUNNING');
-      const trouble = runs.some(run => run.status === 'STOPPED' || run.status === 'FAILED');
-      const yours = today.jobs.filter(job => isForUser(job, today.goodFrom)).length;
-      const left = today.appliesLeft;
-      send.set(active ? 'Working' : trouble ? 'Please look' : chosen && left ? 'Ready' : 'Waiting',
-        active ? 'work' : trouble ? 'bad' : chosen && left ? 'you' : '', left ? 'I may send ' + left + ' more today' : 'Today\'s limit is reached');
-      drawIfChanged(send.inside, [chosen, busy, yours, left, runs.map(run => [run.portal, run.status, run.message]),
-        applyStory.length], () => {
-        const nodes = runs.filter(run => run.message).map(run => element('p', run.portal + ': ' + run.message));
-        if (applyStory.length) {
-          const list = element('ul', null, 'story');
-          list.append(...applyStory.map(event => element('li', time.format(new Date(event.at)) + ' ' + event.message)));
-          nodes.push(list);
-        }
-        const count = Math.min(chosen, left);
-        const button = element('button', count ? 'Apply to ' + plural(count, 'job') + ' now' : 'Apply', 'main');
-        button.type = 'button';
-        button.disabled = busy || !count;
-        button.addEventListener('click', async () => {
-          button.disabled = true;
-          try {
-            const started = await call('/api/portals/apply', 'POST');
-            showNote(started.length ? 'A separate Chrome window opens. Please leave it alone.' : 'Nothing was started.');
-            await refresh();
-          } catch (error) { showError(error); button.disabled = false; }
-        });
-        nodes.push(element('p', count ? 'This really sends your application, the job with the most points first.'
-          : left ? 'Tick a job first.' : 'Your ticks stay for tomorrow.', 'quiet'), button);
-        if (yours) {
-          const link = element('a', plural(yours, 'job') + (yours === 1 ? ' needs' : ' need') + ' you');
-          link.href = '/jobs.html?show=self';
-          const line = element('p');
-          line.append(link);
-          nodes.push(line);
-        }
-        return nodes;
-      });
-    }
-
-    function drawTop(running, ready) {
-      const open = ready.filter(job => job.decision !== 'CHOSEN').length;
-      byId('headline').textContent = open ? plural(open, 'good job') + (open === 1 ? ' is' : ' are') + ' waiting for you'
-        : running.length ? (running[0].purpose === 'APPLY' ? 'I am applying' : 'I am looking for jobs') : ready.length ? 'You have looked at all good jobs'
-          : searches().length ? 'No good job found so far' : 'Ready when you are';
-      byId('start').hidden = running.length > 0;
-      byId('start').disabled = today.portals.length === 0;
-      byId('stop').hidden = running.length === 0;
-    }
-
-    /** Every second, so that a pause is seen to go on. */
     function drawNow() {
-      if (!today) return;
-      const running = today.runs.filter(run => run.status === 'RUNNING');
-      if (!running.length) { byId('now').textContent = ''; return; }
-      const run = running[0];
-      const seconds = run.activityUntil ? Math.round((new Date(run.activityUntil) - Date.now()) / 1000) : 0;
-      byId('now').textContent = (seconds > 0 ? 'I go on in ' + seconds + ' seconds.' : run.activity ?? 'Starting.')
-        + (today.minutesLeft ? ' About ' + plural(today.minutesLeft, 'minute') + ' left.' : '');
+      const working = agents.filter(agent => agent.status === 'RUNNING');
+      byId('now').textContent = working.map(agent => {
+        const seconds = agent.activityUntil ? Math.round((new Date(agent.activityUntil) - Date.now()) / 1000) : 0;
+        return agent.portal + (seconds > 0 ? ' goes on in ' + seconds + ' seconds' : ' is working');
+      }).join(', ');
     }
 
-    async function refresh() {
-      const news = await call('/api/portals/today');
-      const events = await Promise.all(news.runs.map(run => call('/api/agent-runs/' + run.id + '/events')));
-      today = news;
-      const storyOf = purpose => events.filter((list, i) => news.runs[i].purpose === purpose).flat()
-        .filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind)).sort((a, b) => a.id - b.id);
-      story = storyOf('SEARCH');
-      applyStory = storyOf('APPLY');
-      const running = today.runs.filter(run => run.status === 'RUNNING');
-      const ready = today.jobs.filter(job => isReady(job, today.goodFrom));
-      drawTop(running, ready);
-      const searching = running.filter(run => run.purpose === 'SEARCH');
-      drawLook(searching);
-      drawRead(searching);
-      drawChoose(ready);
-      drawSend(ready);
+    const refresh = live(async status => {
+      if (!phases.length) phases = await call('/api/phases');
+      run = await call('/api/runs/today');
+      agents = status.agents;
+      const counts = status.counts;
+      const running = run?.status === 'RUNNING';
+      byId('headline').textContent = running ? 'I am working on your job search' : counts.toApprove
+        ? plural(counts.toApprove, 'thing') + (counts.toApprove === 1 ? ' waits' : ' wait') + ' for your yes'
+        : run ? 'Today is done' : 'Ready when you are';
+      byId('start').hidden = running || run?.status === 'SUCCEEDED';
+      byId('start').textContent = run ? 'Go on with today\'s run' : 'Trigger today\'s run';
+      byId('start').disabled = false;
+      byId('stop').hidden = !running && !agents.some(agent => agent.status === 'RUNNING');
+      drawIfChanged(byId('counts'), counts, () => [tile(counts.goodJobs, 'good jobs today', '/jobs.html'),
+        tile(counts.toApprove, 'wait for your yes', '/actions.html'), tile(counts.approved, 'approved, not sent yet', '/actions.html?show=approved'),
+        tile(counts.byHand, 'to apply yourself', '/jobs.html?show=self')]);
+      drawIfChanged(byId('phases'), [run, agents, counts], () => phases.map(info => phaseRow(info, counts)));
+      drawIfChanged(byId('limits'), [status.limits, status.costThisMonth], () => [...status.limits.map(limit =>
+        tile(limit.used + (limit.limit === null ? '' : ' of ' + limit.limit), limit.name)),
+        tile('₹' + Math.round(status.costThisMonth) + ' of ' + status.costLimit, 'estimated AI cost this month')]);
       drawNow();
-    }
-
-    async function keepFresh() {
-      try {
-        await refresh();
-        if (byId('note').textContent.startsWith('The app does not answer')) showNote('');
-      } catch (error) { showError(error); }
-      setTimeout(keepFresh, 3000);
-    }
+    });
+    setInterval(drawNow, 1000);
 
     byId('start').addEventListener('click', async () => {
       byId('start').disabled = true;
       try {
-        await call('/api/portals/search', 'POST');
-        showNote('A separate Chrome window opens. Please leave it alone; it closes by itself.');
-        await refresh();
-      } catch (error) { showError(error); byId('start').disabled = false; }
+        await call('/api/runs/trigger', 'POST');
+        showNote('Separate Chrome windows open. Please leave them alone; they close by themselves.');
+      } catch (error) { showError(error); }
+      refresh();
     });
     byId('stop').addEventListener('click', async () => {
-      try { await call('/api/portals/stop', 'POST'); showNote(''); await refresh(); } catch (error) { showError(error); }
+      try {
+        await call('/api/runs/stop', 'POST');
+        await call('/api/portals/stop', 'POST');
+        showNote('');
+      } catch (error) { showError(error); }
     });
-    setInterval(drawNow, 1000);
-    keepFresh();
   </script>
 </body>
 </html>

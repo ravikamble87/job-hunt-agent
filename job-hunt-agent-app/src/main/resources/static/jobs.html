@@ -14,6 +14,7 @@
         <h1>Jobs</h1>
         <p id="count" class="quiet" role="status"></p>
       </div>
+      <button type="button" id="apply" class="main" hidden>Apply</button>
       <div class="export">
         <label><input type="checkbox" id="safe" checked> Safe to share</label>
         <label>File <select id="format">
@@ -87,7 +88,7 @@
       } catch (error) { showError(error); }
     }
 
-    function row(job) {
+    function jobRow(job) {
       const line = element('tr', null, job.id === shownId ? 'shown' : '');
       const box = element('input');
       box.type = 'checkbox';
@@ -140,24 +141,26 @@
       no.type = 'button';
       no.addEventListener('click', () => save(job, rejected ? null : 'REJECTED'));
       actions.append(no);
-      return [element('h2', job.title), element('div', [job.company, job.location, job.experience].filter(Boolean).join(' · '),
-        'quiet'), element('p', (job.score ?? '?') + ' of 10. ' + state(job) + '.'), element('p', job.manualReason ?? ''), element('h3', 'Why these points'), reasons,
-        actions];
+      return [element('h2', job.title), element('div', joined(job.company, job.location, job.experience), 'quiet'), element('p', (job.score ?? '?') + ' of 10. ' + state(job) + '.'), element('p', job.manualReason ?? ''), element('h3', 'Why these points'), reasons,
+        actions, row('job.' + job.id, [element('b', 'Checks and questions to the AI')], () => checks('job=' + job.id))];
     }
 
     function shownJobs() {
-      const words = byId('words').value.toLowerCase().split(/\s+/).filter(Boolean);
+      const wanted = byId('words').value.toLowerCase().split(/\s+/).filter(Boolean);
       return news.jobs.filter(FILTERS[byId('show').value])
         .filter(job => !byId('portal').value || job.portal === byId('portal').value)
-        .filter(job => words.every(word => [job.title, job.company, job.location].join(' ').toLowerCase().includes(word)));
+        .filter(job => wanted.every(word => [job.title, job.company, job.location].join(' ').toLowerCase().includes(word)));
     }
 
     function draw() {
       const jobs = shownJobs();
       byId('export').disabled = !jobs.length;
-      byId('count').textContent = jobs.length ? jobs.length + ' of ' + news.jobs.length + ' jobs. Applying starts on the Today page.'
-        : 'No job fits. Try "All jobs", or look for jobs on the Today page.';
-      drawIfChanged(byId('jobs'), [shownId, jobs], () => jobs.map(row));
+      byId('count').textContent = jobs.length ? jobs.length + ' of ' + news.jobs.length + ' jobs. Tick the ones you want to apply to.'
+        : 'No job fits. Try "All jobs", or start the run on the Today page.';
+      const ticked = Math.min(news.jobs.filter(job => isReady(job, news.goodFrom) && job.decision === 'CHOSEN').length, news.appliesLeft);
+      byId('apply').hidden = !ticked;
+      byId('apply').textContent = 'Apply to ' + plural(ticked, 'job') + ' now';
+      drawIfChanged(byId('jobs'), [shownId, jobs], () => jobs.map(jobRow));
       drawIfChanged(byId('details'), news.jobs.find(job => job.id === shownId) ?? null, details);
     }
 
@@ -178,9 +181,13 @@
       } catch (error) { showError(error); }
     }
 
-    async function keepFresh() {
-      try { await refresh(); } catch (error) { showError(error); }
-      setTimeout(keepFresh, 5000);
+    async function apply() {
+      byId('apply').disabled = true;
+      try {
+        const started = await call('/api/portals/apply', 'POST');
+        showNote(started.length ? 'A separate Chrome window opens. Please leave it alone.' : 'Nothing was started. Is something else going on?');
+      } catch (error) { showError(error); }
+      byId('apply').disabled = false;
     }
 
     const wanted = new URLSearchParams(location.search).get('show');
@@ -188,7 +195,8 @@
     byId('days').addEventListener('change', () => refresh().catch(showError));
     byId('export').addEventListener('click', exportShown);
     ['words', 'show', 'portal'].forEach(id => byId(id).addEventListener('input', () => { if (news) draw(); }));
-    keepFresh();
+    byId('apply').addEventListener('click', apply);
+    live(refresh);
   </script>
 </body>
 </html>

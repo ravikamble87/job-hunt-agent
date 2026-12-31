@@ -72,3 +72,14 @@ Choices made while building, where the specification left room. Larger ones are 
 48. **The export has exactly the sheets of the tracker.** The extra sheets of the earlier copy (jobs, applications) are gone; applications are in "Next Steps", and the Jobs page has its own export. Rows the user already has are not added again.
 49. **The export is checked after it was written:** if anything of the tracker is missing in it, it is thrown away.
 50. **Jobs that no portal has shown for `closeAfterNoReplyDays` days are archived too**, unless something about them is still open.
+
+## Dashboard and Windows program
+
+51. **An edited draft is saved when it is approved.** What is on the screen is what goes out, also without "Save my text".
+52. **The defaults on the Settings page come from the settings records**, filled with nothing. Sections with secrets (`login`, `database`) are left out completely; the key of Gemini is shown as "set" or "not set".
+53. **`tools.html` is gone.** Its buttons for the tracker are on the Settings page.
+54. **The Windows program is the same jar** with the profile `desktop`: icon next to the clock, log file, a message if it cannot start. The core knows nothing about it.
+55. **It is installed per user**, with shortcuts in the start menu and the Startup folder. The working directory of the shortcuts is the repository, because `private` is there.
+56. **At logon the app waits up to a minute for PostgreSQL**, starts the run of the day and shows no window. A run that already exists is left alone; the button on the Today page goes on with an unfinished one.
+57. **The install scripts never end the running app by force**, because it may be sending something. They ask the user to choose Quit.
+58. **Starting the program a second time only opens the window.**

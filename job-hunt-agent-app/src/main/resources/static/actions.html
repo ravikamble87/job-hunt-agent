@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contacts & Actions - Job Hunt Agent</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <main>
+    <div class="top">
+      <div>
+        <h1>Contacts &amp; Actions</h1>
+        <p id="count" class="quiet" role="status"></p>
+      </div>
+      <div class="buttons">
+        <button type="button" id="send" hidden>Send now</button>
+        <button type="button" id="all" class="main" disabled>Approve all</button>
+      </div>
+    </div>
+    <p id="note" role="status"></p>
+    <div class="filters">
+      <label>Show <select id="show">
+        <option value="open">Waiting for my yes</option>
+        <option value="approved">Approved, not sent yet</option>
+        <option value="sent">Sent</option>
+        <option value="other">Rejected or problem</option>
+        <option value="archived">Put away</option>
+        <option value="people">People</option>
+      </select></label>
+    </div>
+    <div id="list"></div>
+  </main>
+  <script src="/app.js"></script>
+  <script>
+    'use strict';
+    const TYPES = { APPLY: 'Apply', LINKEDIN_INVITE: 'Invite', LINKEDIN_MESSAGE: 'LinkedIn message', EMAIL: 'E-mail' };
+    const STATUS = { PROPOSED: ['Your yes?', 'you'], APPROVED: ['Approved', 'work'], SENDING: ['Going out', 'work'], SENT: ['Sent', 'good'],
+      DONE: ['Done', 'good'], FAILED: ['Problem', 'bad'], REJECTED: ['Rejected', ''], CLOSED: ['Closed', ''] };
+    const FILTERS = { open: ['PROPOSED'], approved: ['APPROVED', 'SENDING'], sent: ['SENT', 'DONE'], other: ['REJECTED', 'FAILED', 'CLOSED'] };
+    const show = byId('show');
+    let shown = [];
+    /** What the user typed and did not save, by the id of the action. */
+    const unsaved = new Map();
+
+    /** After it, the page is drawn from the new state. */
+    async function change(path, method = 'POST', body) {
+      await call(path, method, body);
+      showNote('');
+      await refresh();
+    }
+
+    async function save(id) {
+      if (!unsaved.has(id)) return;
+      await call('/api/actions/' + id + '/text', 'PUT', unsaved.get(id));
+      unsaved.delete(id);
+    }
+
+    /** What the user sees on the screen is what goes out, so changes are saved first. */
+    async function approve(id) {
+      await save(id);
+      await change('/api/actions/' + id + '/approve');
+    }
+
+    async function reject(id) {
+      unsaved.delete(id);
+      await change('/api/actions/' + id + '/reject');
+    }
+
+    function editor(action) {
+      const box = element('div', null, 'editor');
+      const subject = element('input');
+      subject.value = action.subject ?? '';
+      subject.setAttribute('aria-label', 'Subject');
+      const text = element('textarea', action.text);
+      text.rows = 8;
+      text.setAttribute('aria-label', 'Message');
+      [subject, text].forEach(field => field.addEventListener('input', () => unsaved.set(action.id,
+        { subject: action.type === 'EMAIL' ? subject.value : null, text: text.value })));
+      if (action.type === 'EMAIL') box.append(subject);
+      box.append(text, button('Save my text', async () => { await save(action.id); await refresh(); }));
+      return box;
+    }
+
+    async function details(action) {
+      const path = '/api/actions/' + action.id;
+      const open = action.status === 'PROPOSED' || action.status === 'APPROVED';
+      const nodes = [];
+      if (action.warning) nodes.push(element('p', 'Please check this one: ' + action.warning, 'warning'));
+      if (action.contact) nodes.push(facts([['To', joined(action.contact.name, action.contact.role, action.contact.company)],
+        ['E-mail', action.contact.email]]), webLink(action.contact.linkedinUrl, 'Open the profile'));
+      for (const job of action.jobs) {
+        const line = element('p');
+        line.append((job.score ?? '?') + ' of 10: ' + joined(job.title, job.company, job.portal) + ' ', webLink(job.url, 'Open the job'));
+        nodes.push(line);
+      }
+      if (action.type !== 'APPLY') nodes.push(...open ? [editor(action)] : [element('h3', action.subject ?? 'Message'), element('p', action.text, 'text')]);
+      if (action.replySummary) nodes.push(element('h3', 'The answer'), element('p', action.replySummary, 'text'));
+      const buttons = element('div', null, 'buttons');
+      if (action.status === 'APPROVED' || action.status === 'REJECTED') buttons.append(button('Undo', () => change(path + '/undo')));
+      if (action.status === 'SENT') {
+        buttons.append(button('They answered', () => change(path + '/reply?kind=OTHER')),
+          button('They said no', () => change(path + '/reply?kind=NOT_INTERESTED')), button('Close', () => change(path + '/close')));
+      }
+      nodes.push(buttons);
+      const history = element('ul', null, 'story');
+      history.append(...(await call(path + '/history')).map(entry => element('li', joined(dayOf(entry.at) + ' ' + timeOf(entry.at),
+        STATUS[entry.status][0], entry.note))));
+      nodes.push(element('h3', 'What happened'), history);
+      nodes.push(...await checks('subject=action:' + action.id, ...action.contact ? ['subject=contact:' + action.contact.id]
+        : action.jobs.map(job => 'job=' + job.id)));
+      return nodes;
+    }
+
+    function line(action) {
+      const job = action.jobs[0];
+      const node = element('div', null, 'pair');
+      node.append(row('action.' + action.id, [element('b', job?.score ?? '?', 'points'), badge(...STATUS[action.status]),
+        element('span', TYPES[action.type]), element('b', joined(job?.title, job?.company)),
+        element('span', joined(action.contact?.name, action.warning && 'please check', action.waitingFor ?? action.result), 'quiet')], () => details(action)));
+      if (action.status === 'PROPOSED') {
+        const buttons = element('div', null, 'buttons');
+        buttons.append(button('Approve', () => approve(action.id), 'main'),
+          button('Reject', () => reject(action.id)));
+        node.append(buttons);
+      }
+      return node;
+    }
+
+    function person(contact) {
+      return row('contact.' + contact.id, [element('b', contact.name), element('span', joined(contact.role, contact.company), 'quiet'),
+        contact.doNotContact ? badge('No messages', 'bad') : badge(plural(contact.messages, 'message'))], async () => {
+        const buttons = element('div', null, 'buttons');
+        buttons.append(webLink(contact.linkedinUrl, 'Open the profile'));
+        if (!contact.doNotContact) buttons.append(button('Never write to them', () => change('/api/contacts/' + contact.id + '/do-not-contact')));
+        return [facts([['E-mail', contact.email], ['Found', words(contact.source)]]), buttons, ...await checks('subject=contact:' + contact.id)];
+      });
+    }
+
+    const refresh = live(async () => {
+      // Drawing again would throw away what the user is typing.
+      if (unsaved.size) return;
+      if (show.value === 'people') {
+        const people = await call('/api/contacts');
+        shown = [];
+        byId('count').textContent = people.length ? plural(people.length, 'contact') + '. They are kept for ever.' : 'Nobody found yet.';
+        drawIfChanged(byId('list'), ['people', people], () => people.map(person));
+      } else {
+        const archived = show.value === 'archived';
+        const board = await call('/api/actions?archived=' + archived);
+        const wanted = board.actions.filter(action => archived || FILTERS[show.value].includes(action.status));
+        shown = wanted.filter(action => action.status === 'PROPOSED');
+        byId('count').textContent = plural(wanted.length, 'row') + '. Messages go out ' + board.sendTimes + '. Left today: '
+          + [plural(board.invitesLeft, 'invitation'), plural(board.messagesLeft, 'LinkedIn message'), plural(board.mailsLeft, 'e-mail')].join(', ') + '.';
+        drawIfChanged(byId('list'), [show.value, wanted], () => wanted.length ? wanted.map(line) : element('p', 'Nothing here.', 'quiet'));
+      }
+      byId('all').disabled = !shown.length;
+      byId('all').textContent = shown.length ? 'Approve all ' + shown.length : 'Approve all';
+      byId('send').hidden = show.value !== 'approved';
+    });
+
+    byId('all').addEventListener('click', async () => {
+      byId('all').disabled = true;
+      try {
+        for (const action of shown) await save(action.id);
+        // Only what is on the screen: something new may have been added meanwhile.
+        const answer = await call('/api/actions/approve-all', 'POST', shown.map(action => action.id));
+        showNote(plural(answer.approved, 'thing') + ' approved. I send them within your daily limits.');
+      } catch (error) { showError(error); }
+      refresh();
+    });
+    byId('send').addEventListener('click', () => call('/api/actions/send', 'POST').then(() => showNote('I am sending what the limits and the time of day allow.'))
+      .catch(showError));
+    show.addEventListener('change', () => { unsaved.clear(); refresh(); });
+    const wish = new URLSearchParams(location.search).get('show');
+    if ([...show.options].some(option => option.value === wish)) show.value = wish;
+  </script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help - Job Hunt Agent</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <nav id="menu" aria-label="Main menu"></nav>
+  <main>
+    <div class="top"><h1>Help</h1></div>
+    <p id="note" role="status"></p>
+    <div class="help">
+      <h2>What does the app do?</h2>
+      <p>Once a day it looks for jobs that fit you, gives them points, finds people who hire and writes drafts. You read them and say yes or no.
+        Only then does it apply or send something.</p>
+      <h2>What do I do each day?</h2>
+      <ol>
+        <li>Open <a href="/">Today</a>. If the run has not started, click "Trigger today's run". Chrome windows open. Leave them alone.</li>
+        <li>Open <a href="/actions.html">Contacts &amp; Actions</a>. Click a row to read it. Change the text if you like.</li>
+        <li>Click "Reject" on what you do not want. Then click "Approve all".</li>
+        <li>Open <a href="/jobs.html?show=self">the jobs to apply yourself</a>. The app cannot do these for you.</li>
+      </ol>
+      <h2>It says "sign in" or "are you a human?"</h2>
+      <p>The app never does this for you. Let the run end, open PowerShell in the folder of the app and type:</p>
+      <pre>.\scripts\sign-in.ps1</pre>
+      <p>A Chrome window opens. Sign in there, or answer the question. Close the window. Then click "Go on with today's run".</p>
+      <h2>It says "AI paused"</h2>
+      <p>The plan of Claude has a limit, or Claude or Ollama is not running. The app goes on without it and tries again later.</p>
+      <h2>Why was an approved message not sent?</h2>
+      <p>Messages go out only in office hours and only a few per day, so that nobody takes you for a robot. The rest goes out on the next day.
+        E-mails also need <a href="/settings.html">the Gmail connection</a>.</p>
+      <h2>It says "I am not sure"</h2>
+      <p>The website did not confirm that something was sent. The app does not send it again. Please look there yourself.</p>
+      <h2>Where are my files?</h2>
+      <p>Every run writes an Excel file into the folder private\output. Your own tracker is never changed.</p>
+    </div>
+  </main>
+  <script src="/app.js"></script>
+  <script>live(async () => {});</script>
+</body>
+</html>

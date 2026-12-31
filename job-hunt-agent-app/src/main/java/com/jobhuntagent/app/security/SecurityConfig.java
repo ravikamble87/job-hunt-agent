@@ -1,6 +1,7 @@
 package com.jobhuntagent.app.security;
 
 import java.io.IOException;
+import java.util.stream.Stream;
 
 import com.jobhuntagent.app.settings.LoginSettings;
 import jakarta.servlet.DispatcherType;
@@ -40,9 +41,10 @@ class SecurityConfig {
 	private static final String LOGIN_PATH = "/oauth2/authorization/google";
 
 	/** Pages a person opens directly; the login leads back to them. */
-	private static final RequestMatcher VIEWER_PAGES = new OrRequestMatcher(
-			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/jobs.html"),
-			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/tools.html"));
+	private static final RequestMatcher VIEWER_PAGES = new OrRequestMatcher(Stream
+		.of("jobs", "posts", "companies", "actions", "runs", "settings", "help")
+		.map(page -> (RequestMatcher) PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/" + page + ".html"))
+		.toList());
 
 	private static final RequestMatcher LOGIN_PAGES = new OrRequestMatcher(
 			PathPatternRequestMatcher.pathPattern(HttpMethod.GET, "/"), VIEWER_PAGES);

@@ -51,3 +51,13 @@
 - Gmail: the permission is separate from the login. The token is in `private/config/gmail-token.json`, and only the mailbox of the settings is accepted.
 - `TrackerExporter` replaces `TrackerCopy`. It fills the tracker of the user as a form and finds columns by their headings.
 - `action`, `contact` and `job_posting` rows are archived, never deleted.
+
+## M7: dashboard and Windows program
+
+- Eight pages with a left menu. They share `app.js`: `live` draws a page again after each "changed" event, `row` is a line that opens on a click, `checks` shows verdicts and questions to the models.
+- `StatusController` has the banners and counts, `CheckController` what stands behind a row, `SettingsController` the settings in use.
+- `DashboardPagesTest` opens every page in a real Chrome with invented answers. Every text in them is an attack (`<img onerror=...>`), so the test also proves that text from outside never runs.
+- **Issue:** a draft that was edited but not saved would have gone out with the old text. **Fix:** approving saves first; a test covers it.
+- **Issue:** arguments in the jpackage configuration are dropped as soon as a shortcut passes its own (`--logon`). **Fix:** the profile is a Java option, not an argument.
+- Tried on the laptop with invented settings: build, install into a test folder, start with `--logon` (ready after 22 seconds), uninstall. The icon and its menu were not clicked.
+- WiX is not installed, so there is no `.exe` installer.
