@@ -17,6 +17,7 @@ import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.app.answers.ScreeningAnswers;
 import com.jobhuntagent.app.answers.ScreeningAnswers.Answer;
 import com.jobhuntagent.app.answers.ScreeningQuestion;
+import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
@@ -40,6 +41,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 // Not @Transactional: the work is done on threads of its own.
 @Import(TestcontainersConfiguration.class)
@@ -233,6 +235,21 @@ class PortalApplyTest {
 				"https://other.example.com/job-240726031")) {
 			assertThat(postings.findByLink(link)).as(link).isEmpty();
 		}
+	}
+
+	@Test
+	void theExportHasTheChosenJobsWithTheirApplication() throws Exception {
+		job("1", 9, JobDecision.CHOSEN);
+		job("2", 10, null);
+		job("3", 7, null);
+		start(5);
+		finished();
+
+		assertThat(postings.findForExport(List.of(view("1").id(), view("2").id())))
+			.extracting(JobExportRow::title, JobExportRow::claimStatus, JobExportRow::appliedOn)
+			.containsExactly(tuple("Lead 2", null, null),
+					tuple("Lead 1", ClaimStatus.APPLIED, BusinessTime.dateOf(clock.instant())));
+		assertThat(postings.findAllForExport()).hasSize(3);
 	}
 
 	@Test

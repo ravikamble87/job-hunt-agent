@@ -35,16 +35,33 @@ function csrfToken() {
   return cookie ? decodeURIComponent(cookie.substring('XSRF-TOKEN='.length)) : '';
 }
 
-/** Returns the JSON of the answer, or null if it has none. */
-async function call(path, method = 'GET') {
+/** Returns the answer of the app, or fails with a sentence for the user. */
+async function request(path, method = 'GET') {
   const response = await fetch(path, { method, headers: method === 'GET' ? {} : { 'X-XSRF-TOKEN': csrfToken() } });
   if (response.status === 401) {
     location.reload(); // The session is over; the page leads to the login.
     throw new Error('Please sign in.');
   }
   if (!response.ok) throw new Error('The app answered with ' + response.status + '.');
+  return response;
+}
+
+/** Returns the JSON of the answer, or null if it has none. */
+async function call(path, method) {
+  const response = await request(path, method);
   const text = await response.text();
   return text ? JSON.parse(text) : null;
+}
+
+/** Saves the answer as a file, under the name that the app gives it. */
+async function download(path) {
+  const response = await request(path);
+  const link = element('a');
+  link.download = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition'))[1];
+  link.href = URL.createObjectURL(await response.blob());
+  link.click();
+  // Not at once: the browser may not have started to read it.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
 function showNote(text) { byId('note').textContent = text; }

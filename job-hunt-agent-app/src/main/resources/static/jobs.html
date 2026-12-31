@@ -14,6 +14,16 @@
         <h1>Jobs</h1>
         <p id="count" class="quiet" role="status"></p>
       </div>
+      <div class="export">
+        <label><input type="checkbox" id="safe" checked> Safe to share</label>
+        <label>File <select id="format">
+          <option value="XLSX">Excel</option>
+          <option value="CSV">CSV</option>
+          <option value="JSON">JSON</option>
+        </select></label>
+        <button type="button" id="export" title="Saves the jobs shown below. Safe to share leaves out your choices, the reasons for the points and the notes."
+          disabled>Export this list</button>
+      </div>
     </div>
     <p id="note" role="status"></p>
     <div class="filters">
@@ -135,11 +145,16 @@
         actions];
     }
 
-    function draw() {
+    function shownJobs() {
       const words = byId('words').value.toLowerCase().split(/\s+/).filter(Boolean);
-      const jobs = news.jobs.filter(FILTERS[byId('show').value])
+      return news.jobs.filter(FILTERS[byId('show').value])
         .filter(job => !byId('portal').value || job.portal === byId('portal').value)
         .filter(job => words.every(word => [job.title, job.company, job.location].join(' ').toLowerCase().includes(word)));
+    }
+
+    function draw() {
+      const jobs = shownJobs();
+      byId('export').disabled = !jobs.length;
       byId('count').textContent = jobs.length ? jobs.length + ' of ' + news.jobs.length + ' jobs. Applying starts on the Today page.'
         : 'No job fits. Try "All jobs", or look for jobs on the Today page.';
       drawIfChanged(byId('jobs'), [shownId, jobs], () => jobs.map(row));
@@ -155,6 +170,14 @@
       draw();
     }
 
+    async function exportShown() {
+      try {
+        await download('/api/portals/jobs/export?format=' + byId('format').value + '&safeToShare=' + byId('safe').checked
+          + '&ids=' + shownJobs().map(job => job.id).join(','));
+        showNote('');
+      } catch (error) { showError(error); }
+    }
+
     async function keepFresh() {
       try { await refresh(); } catch (error) { showError(error); }
       setTimeout(keepFresh, 5000);
@@ -163,6 +186,7 @@
     const wanted = new URLSearchParams(location.search).get('show');
     if (wanted in FILTERS) byId('show').value = wanted;
     byId('days').addEventListener('change', () => refresh().catch(showError));
+    byId('export').addEventListener('click', exportShown);
     ['words', 'show', 'portal'].forEach(id => byId(id).addEventListener('input', () => { if (news) draw(); }));
     keepFresh();
   </script>

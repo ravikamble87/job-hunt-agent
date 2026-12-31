@@ -3,12 +3,16 @@ package com.jobhuntagent.app.sweep;
 import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.domain.ClaimStatus;
 import com.jobhuntagent.domain.JobDecision;
 import tools.jackson.databind.json.JsonMapper;
@@ -108,6 +112,35 @@ class JobPostings {
 					(rs.getString("claim_status") != null) ? ClaimStatus.valueOf(rs.getString("claim_status")) : null,
 					(rs.getString("decision") != null) ? JobDecision.valueOf(rs.getString("decision")) : null,
 					rs.getString("manual_reason")))
+			.list();
+	}
+
+	/** In the order of the jobs page. */
+	List<JobExportRow> findForExport(Collection<Long> ids) {
+		return export("WHERE p.id IN (:ids)", Map.of("ids", ids));
+	}
+
+	/** All jobs ever found, best first. */
+	List<JobExportRow> findAllForExport() {
+		return export("", Map.of());
+	}
+
+	private List<JobExportRow> export(String where, Map<String, ?> params) {
+		return jdbcClient.sql("""
+				SELECT p.score, p.title, p.company, p.location, p.experience, p.portal, p.url, p.first_seen_at, p.apply_here,
+				    c.status AS claim_status, c.portal AS claimed_on, c.claimed_on AS applied_on, p.decision,
+				    p.score_reasons, p.manual_reason
+				FROM job_posting p LEFT JOIN application_claim c ON c.fingerprint = p.fingerprint
+				""" + where + " ORDER BY p.score DESC NULLS LAST, p.details_read_at IS NOT NULL DESC, p.id DESC")
+			.params(params)
+			.query((rs, rowNum) -> new JobExportRow(rs.getObject("score", Integer.class), rs.getString("title"),
+					rs.getString("company"), rs.getString("location"), rs.getString("experience"), rs.getString("portal"),
+					rs.getString("url"), BusinessTime.dateOf(rs.getTimestamp("first_seen_at").toInstant()),
+					(Boolean) rs.getObject("apply_here"),
+					(rs.getString("claim_status") != null) ? ClaimStatus.valueOf(rs.getString("claim_status")) : null,
+					rs.getString("claimed_on"), rs.getObject("applied_on", LocalDate.class),
+					(rs.getString("decision") != null) ? JobDecision.valueOf(rs.getString("decision")) : null,
+					reasons(rs.getString("score_reasons")), rs.getString("manual_reason")))
 			.list();
 	}
 
