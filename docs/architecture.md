@@ -25,7 +25,7 @@ Two rules shape everything:
 | Morning sweep: searching | Built for Naukri |
 | Morning sweep: applying on Naukri | Built; the first application was sent on 2026-12-30 |
 | Morning sweep: other portals | Planned |
-| Jobs page, export, tracker copy | Planned, with the sweep |
+| Jobs page, export, tracker copy | Built |
 | Finding people | Planned |
 | Writing to people | Planned, last |
 
@@ -43,7 +43,7 @@ flowchart LR
     llm --> gemini[Gemini, optional]
     app --> browser[Chrome with its own profile]
     browser --> portals[Job portals]
-    app -. planned .-> files[Exports and tracker copy]
+    app --> files[Exports and tracker copy]
 ```
 
 Everything listens on this machine only. Secrets are in one ignored file, `private/settings.yaml`.

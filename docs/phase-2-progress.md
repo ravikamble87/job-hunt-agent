@@ -11,12 +11,13 @@
 - Morning sweep, step 3, browser and Naukri search: [dev log](dev-log/2026-12-30-phase-2-naukri-search.md)
 - Morning sweep, step 4a, new pages, ticks and a faster search: [dev log](dev-log/2026-12-30-phase-2-today-page.md)
 - Morning sweep, step 4b, applying on Naukri: [dev log](dev-log/2026-12-30-phase-2-applying.md)
+- Morning sweep, step 5, export and tracker copy: [dev log](dev-log/2026-12-31-phase-2-export-and-tracker-copy.md)
 
 ## Next
 
-The morning sweep, Naukri first, in `APPROVE_FIRST` mode:
-
-1. Export and the tracker copy.
+1. Finding the right person to write to, for Naukri jobs first.
+2. The other portals, one by one, LinkedIn last.
+3. Email drafts.
 
 ## Agreed decisions
 

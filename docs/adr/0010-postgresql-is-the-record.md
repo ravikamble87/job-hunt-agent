@@ -1,7 +1,7 @@
 # ADR 0010: PostgreSQL is the record, Excel is a copy
 
 **Status:** Accepted
-**Date:** 2026-12-30 (decision made; nothing is built yet)
+**Date:** 2026-12-30 (the first step was built on 2026-12-31)
 
 ## Context
 
@@ -13,7 +13,7 @@
 
 - Every job, application and follow-up is stored in PostgreSQL first.
 - An **export** gives the filtered list as Excel, CSV or JSON. A "safe to share" option leaves out contacts, messages and notes.
-- A **tracker copy** is written after each sweep, with the tabs of the user's tracker and new ones for jobs. The last 14 are kept.
+- A **tracker copy** is written after each run on a portal, with the tabs of the user's tracker and new ones for jobs. There is one per day, and the last 14 are kept.
 - **Both go one way.** Changes in an exported file are not read back.
 - **The user's own tracker is never written to.**
 

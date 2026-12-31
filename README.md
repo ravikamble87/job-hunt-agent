@@ -127,6 +127,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Naukri search](docs/dev-log/2026-12-30-phase-2-naukri-search.md): a browser with its own profile looks for jobs, reads them slowly and stops at every captcha
 - [Today page](docs/dev-log/2026-12-30-phase-2-today-page.md): a menu, stages to fold, a table of jobs with ticks, and a faster search
 - [Applying on Naukri](docs/dev-log/2026-12-30-phase-2-applying.md): only ticked jobs, claimed before the click, and never tried twice when the result is unclear
+- [Export and tracker copy](docs/dev-log/2026-12-31-phase-2-export-and-tracker-copy.md): the list of jobs as a file, and a daily copy of the tracker that never touches the original
 
 ## Architecture decisions
 
