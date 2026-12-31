@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.time.Duration;
 
 import com.jobhuntagent.app.sweep.PortalApplier.LeftToUser;
@@ -72,7 +73,7 @@ class NaukriApplierContractTest extends PortalApplierContractTest {
 	void aJobWithAnUnknownButtonStopsItAndThePageIsKept() {
 		ScriptedTab tab = new ScriptedTab("<script type='application/ld+json'>{}</script><button id='new-button'>Apply</button>");
 
-		assertThatExceptionOfType(PortalStoppedException.class).isThrownBy(() -> applier().prepare(tab, URL))
+		assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> applier().prepare(tab, URL))
 			.withMessageContaining("Nothing was sent");
 		assertThat(tab.kept).isTrue();
 		assertThat(tab.actions).isEmpty();

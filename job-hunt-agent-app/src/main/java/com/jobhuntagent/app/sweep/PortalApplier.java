@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.util.function.Function;
 
 import com.jobhuntagent.app.answers.ScreeningAnswers.Answer;
@@ -18,13 +19,13 @@ interface PortalApplier {
 
 	/**
 	 * Opens the page of the job and clicks nothing.
-	 * @throws PortalStoppedException also if the user is not signed in
+	 * @throws AgentStoppedException also if the user is not signed in
 	 */
-	Preparation prepare(ApplyTab tab, String url) throws PortalStoppedException, InterruptedException;
+	Preparation prepare(ApplyTab tab, String url) throws AgentStoppedException, InterruptedException;
 
 	/** Applies to the job whose page is open. */
 	Result submit(ApplyTab tab, String url, Function<ScreeningQuestion, Answer> answers, RunEvents events)
-			throws PortalStoppedException, InterruptedException;
+			throws AgentStoppedException, InterruptedException;
 
 	sealed interface Preparation {
 	}

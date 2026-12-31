@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +75,7 @@ class NaukriApplier implements PortalApplier {
 	}
 
 	@Override
-	public Preparation prepare(ApplyTab tab, String url) throws PortalStoppedException, InterruptedException {
+	public Preparation prepare(ApplyTab tab, String url) throws AgentStoppedException, InterruptedException {
 		tab.load(url, NaukriAgent.JOB_DATA);
 		// The page first comes as for a visitor, and scripts then fill in who is signed in.
 		Document page = null;
@@ -83,7 +84,7 @@ class NaukriApplier implements PortalApplier {
 			page = Jsoup.parse(tab.look().html());
 		}
 		if (page.selectFirst(SIGNED_OUT) != null) {
-			throw new PortalStoppedException("You are not signed in to Naukri. Run scripts\\sign-in.ps1 once, then try again.");
+			throw new AgentStoppedException("You are not signed in to Naukri. Run scripts\\sign-in.ps1 once, then try again.");
 		}
 		if (page.selectFirst(ALREADY_APPLIED) != null) {
 			return new Applied();
@@ -99,13 +100,13 @@ class NaukriApplier implements PortalApplier {
 		}
 		// The next job would most likely look the same, so it is better to stop than to visit them all.
 		tab.keepPage();
-		throw new PortalStoppedException("I see the job, but no button to apply that I know. I kept the page, so that this "
+		throw new AgentStoppedException("I see the job, but no button to apply that I know. I kept the page, so that this "
 				+ "can be repaired. Nothing was sent. If the job is closed, take its tick away.");
 	}
 
 	@Override
 	public Result submit(ApplyTab tab, String url, Function<ScreeningQuestion, Answer> answers, RunEvents events)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		if (confirmed(Jsoup.parse(tab.look().html()))) {
 			return new LeftToUser("The page speaks of an application already, so I could not tell whether mine was sent.");
 		}
@@ -174,7 +175,7 @@ class NaukriApplier implements PortalApplier {
 	}
 
 	private static void give(ApplyTab tab, Document page, ScreeningQuestion question, String answer)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		if (question.kind() == ScreeningQuestion.Kind.CHOICE) {
 			String id = page.select(CHAT + " input[type=radio]")
 				.stream()
@@ -201,7 +202,7 @@ class NaukriApplier implements PortalApplier {
 	}
 
 	/** Leaves the chat. Nothing was sent only if the page still offers to apply. */
-	private Result leave(ApplyTab tab, String url, String reason) throws PortalStoppedException, InterruptedException {
+	private Result leave(ApplyTab tab, String url, String reason) throws AgentStoppedException, InterruptedException {
 		return switch (prepare(tab, url)) {
 			case Ready ready -> new LeftToUser(reason);
 			case Applied applied -> applied;
@@ -210,13 +211,13 @@ class NaukriApplier implements PortalApplier {
 	}
 
 	/** The button to apply can be there for a while after the click, so it proves nothing here. */
-	private Result checkAgain(ApplyTab tab, String url, String reason) throws PortalStoppedException, InterruptedException {
+	private Result checkAgain(ApplyTab tab, String url, String reason) throws AgentStoppedException, InterruptedException {
 		tab.keepPage();
 		return (prepare(tab, url) instanceof Applied applied) ? applied : new Unclear(reason);
 	}
 
 	private Optional<Document> await(ApplyTab tab, Predicate<Document> expected)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		for (int i = 0; i < LOOKS; i++) {
 			Document page = Jsoup.parse(tab.look().html());
 			if (expected.test(page)) {

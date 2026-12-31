@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -69,12 +70,12 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 	}
 
 	@Override
-	public PortalTab openTab(String portalUrl) throws PortalStoppedException, InterruptedException {
+	public PortalTab openTab(String portalUrl) throws AgentStoppedException, InterruptedException {
 		return openTabToApply(portalUrl);
 	}
 
 	@Override
-	public ApplyTab openTabToApply(String portalUrl) throws PortalStoppedException, InterruptedException {
+	public ApplyTab openTabToApply(String portalUrl) throws AgentStoppedException, InterruptedException {
 		return onThread(() -> {
 			if (window == null) {
 				openWindow();
@@ -85,7 +86,7 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		});
 	}
 
-	private void openWindow() throws PortalStoppedException {
+	private void openWindow() throws AgentStoppedException {
 		try {
 			// Playwright may be left over from a window that the user closed.
 			closeWindow();
@@ -106,7 +107,7 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 		catch (PlaywrightException | IOException ex) {
 			closeWindow();
-			throw new PortalStoppedException("Chrome did not open. Is it installed, and is no other window open with the "
+			throw new AgentStoppedException("Chrome did not open. Is it installed, and is no other window open with the "
 					+ "profile of the app? " + firstLine(ex));
 		}
 	}
@@ -150,13 +151,13 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		thread.close();
 	}
 
-	private <T> T onThread(Callable<T> work) throws PortalStoppedException, InterruptedException {
+	private <T> T onThread(Callable<T> work) throws AgentStoppedException, InterruptedException {
 		Future<T> result;
 		try {
 			result = thread.submit(work);
 		}
 		catch (RejectedExecutionException ex) {
-			throw new PortalStoppedException("The app is closing.");
+			throw new AgentStoppedException("The app is closing.");
 		}
 		try {
 			// An interrupt ends only the wait. Interrupting Playwright itself would break it.
@@ -164,11 +165,11 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 		catch (ExecutionException ex) {
 			switch (ex.getCause()) {
-				case PortalStoppedException stopped -> throw stopped;
+				case AgentStoppedException stopped -> throw stopped;
 				case PlaywrightException failed -> {
 					log.warn("The browser had a problem", failed);
 					String problem = firstLine(failed);
-					throw new PortalStoppedException(problem.contains("has been closed") ? "The Chrome window of the app was closed."
+					throw new AgentStoppedException(problem.contains("has been closed") ? "The Chrome window of the app was closed."
 							: "The browser had a problem. " + problem);
 				}
 				default -> throw new IllegalStateException(ex.getCause());
@@ -210,7 +211,7 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 
 		@Override
-		public LoadedPage load(String url, String expected) throws PortalStoppedException, InterruptedException {
+		public LoadedPage load(String url, String expected) throws AgentStoppedException, InterruptedException {
 			// The link comes from a page, which could point anywhere.
 			if (!belongsTo(url, host)) {
 				throw new IllegalArgumentException("Not a page of " + host);
@@ -222,27 +223,27 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 						.setTimeout(PAGE_TIMEOUT_MS));
 				}
 				catch (TimeoutError ex) {
-					throw new PortalStoppedException("The site did not answer in time.");
+					throw new AgentStoppedException("The site did not answer in time.");
 				}
 				boolean complete = appears(expected);
 				return check((response != null) ? response.status() : 200, complete);
 			});
 		}
 
-		private LoadedPage check(int status, boolean complete) throws PortalStoppedException {
+		private LoadedPage check(int status, boolean complete) throws AgentStoppedException {
 			String html = page.content();
 			if (!belongsTo(page.url(), host)) {
-				throw new PortalStoppedException("The site sent the browser to another one, perhaps to sign in.");
+				throw new AgentStoppedException("The site sent the browser to another one, perhaps to sign in.");
 			}
 			Optional<String> reason = PortalGate.reasonToStop(status, page.url(), html, complete);
 			if (reason.isPresent()) {
-				throw new PortalStoppedException(reason.get());
+				throw new AgentStoppedException(reason.get());
 			}
 			return new LoadedPage(page.url(), html, complete);
 		}
 
 		@Override
-		public LoadedPage look() throws PortalStoppedException, InterruptedException {
+		public LoadedPage look() throws AgentStoppedException, InterruptedException {
 			return onThread(() -> {
 				// A click may just be loading the next page, which has no content yet.
 				page.waitForLoadState(LoadState.DOMCONTENTLOADED);
@@ -251,7 +252,7 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 
 		@Override
-		public void click(String selector) throws PortalStoppedException, InterruptedException {
+		public void click(String selector) throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
 				only(selector).click(new Locator.ClickOptions().setTimeout(elementTimeoutMs));
 				return null;
@@ -259,24 +260,24 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 
 		@Override
-		public void type(String selector, String text) throws PortalStoppedException, InterruptedException {
+		public void type(String selector, String text) throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
 				only(selector).fill(text, new Locator.FillOptions().setTimeout(elementTimeoutMs));
 				return null;
 			});
 		}
 
-		private Locator only(String selector) throws PortalStoppedException {
+		private Locator only(String selector) throws AgentStoppedException {
 			Locator visible = page.locator("css=" + selector).locator("visible=true");
 			if (visible.count() != 1) {
-				throw new PortalStoppedException("The page looks different than expected.");
+				throw new AgentStoppedException("The page looks different than expected.");
 			}
 			return visible;
 		}
 
 		/** In the folder of the profile, which is private already. The next one replaces it. */
 		@Override
-		public void keepPage() throws PortalStoppedException, InterruptedException {
+		public void keepPage() throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
 				try {
 					Files.writeString(profile.resolve(KEPT_PAGE), page.content());

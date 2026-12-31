@@ -1,5 +1,8 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentRuns.AgentRun;
+import com.jobhuntagent.app.run.AgentStoppedException;
+import com.jobhuntagent.app.run.AgentRuns;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,13 +24,12 @@ import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
-import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.ApplyMode;
 import com.jobhuntagent.domain.ClaimStatus;
 import com.jobhuntagent.domain.JobDecision;
-import com.jobhuntagent.domain.PortalRunPurpose;
-import com.jobhuntagent.domain.PortalRunStatus;
+import com.jobhuntagent.domain.AgentType;
+import com.jobhuntagent.domain.AgentRunStatus;
 import com.jobhuntagent.domain.PosterType;
 import com.jobhuntagent.domain.ScoredBy;
 import org.junit.jupiter.api.AfterEach;
@@ -50,7 +52,7 @@ class PortalApplyTest {
 
 	private final JdbcClient jdbcClient;
 
-	private final PortalRuns runs;
+	private final AgentRuns runs;
 
 	private final JobPostings postings;
 
@@ -73,7 +75,7 @@ class PortalApplyTest {
 	private PortalApply apply;
 
 	@Autowired
-	PortalApplyTest(JdbcClient jdbcClient, PortalRuns runs, JobPostings postings, ApplicationClaims claims, DailyCaps caps,
+	PortalApplyTest(JdbcClient jdbcClient, AgentRuns runs, JobPostings postings, ApplicationClaims claims, DailyCaps caps,
 			ScreeningAnswers answers, Clock clock) {
 		this.jdbcClient = jdbcClient;
 		this.runs = runs;
@@ -90,7 +92,7 @@ class PortalApplyTest {
 		if (apply != null) {
 			apply.close();
 		}
-		for (String table : List.of("portal_run", "application_claim", "job_posting", "daily_counter")) {
+		for (String table : List.of("agent_run", "application_claim", "job_posting", "daily_counter")) {
 			jdbcClient.sql("DELETE FROM " + table).update();
 		}
 	}
@@ -105,8 +107,8 @@ class PortalApplyTest {
 
 		start(1);
 
-		assertThat(finished()).extracting(PortalRun::status, PortalRun::message)
-			.containsExactly(PortalRunStatus.DONE, "1 sent, 0 left to you.");
+		assertThat(finished()).extracting(AgentRun::status, AgentRun::message)
+			.containsExactly(AgentRunStatus.DONE, "1 sent, 0 left to you.");
 		assertThat(applier.submitted).containsExactly("2");
 		assertThat(view("2").claimStatus()).isEqualTo(ClaimStatus.APPLIED);
 		assertThat(view("1").claimStatus()).isNull();
@@ -150,7 +152,7 @@ class PortalApplyTest {
 		start(5);
 
 		assertThat(finished()).satisfies(run -> {
-			assertThat(run.status()).isEqualTo(PortalRunStatus.STOPPED);
+			assertThat(run.status()).isEqualTo(AgentRunStatus.STOPPED);
 			assertThat(run.message()).contains("not sure");
 		});
 		assertThat(view("1").claimStatus()).isEqualTo(ClaimStatus.UNCONFIRMED);
@@ -174,7 +176,7 @@ class PortalApplyTest {
 
 		start(5);
 
-		assertThat(finished().status()).isEqualTo(PortalRunStatus.FAILED);
+		assertThat(finished().status()).isEqualTo(AgentRunStatus.FAILED);
 		Mockito.verifyNoInteractions(trackerCopy);
 		assertThat(view("1").claimStatus()).isEqualTo(ClaimStatus.UNCONFIRMED);
 	}
@@ -186,8 +188,8 @@ class PortalApplyTest {
 
 		start(5);
 
-		assertThat(finished()).extracting(PortalRun::status, PortalRun::message)
-			.containsExactly(PortalRunStatus.STOPPED, "You are not signed in.");
+		assertThat(finished()).extracting(AgentRun::status, AgentRun::message)
+			.containsExactly(AgentRunStatus.STOPPED, "You are not signed in.");
 		assertThat(view("1").claimStatus()).isNull();
 		assertThat(apply.leftToday()).isEqualTo(5);
 	}
@@ -199,7 +201,7 @@ class PortalApplyTest {
 
 		start(5);
 
-		assertThat(finished().status()).isEqualTo(PortalRunStatus.STOPPED);
+		assertThat(finished().status()).isEqualTo(AgentRunStatus.STOPPED);
 		assertThat(tabs).hasValue(0);
 	}
 
@@ -217,7 +219,7 @@ class PortalApplyTest {
 		start(5);
 		assertThat(submitting.await(5, TimeUnit.SECONDS)).isTrue();
 		// Nobody may search there meanwhile.
-		assertThat(runs.start("alpha", PortalRunPurpose.SEARCH)).isEmpty();
+		assertThat(runs.start("alpha", AgentType.PORTAL_SEARCH, null)).isEmpty();
 		apply.stopAll();
 		goOn.countDown();
 
@@ -308,11 +310,11 @@ class PortalApplyTest {
 			.orElseThrow();
 	}
 
-	private PortalRun finished() throws InterruptedException {
+	private AgentRun finished() throws InterruptedException {
 		Instant giveUp = Instant.now().plusSeconds(10);
 		while (Instant.now().isBefore(giveUp)) {
-			for (PortalRun run : runs.findLatest(clock.instant().minus(Duration.ofHours(1)))) {
-				if (run.purpose() == PortalRunPurpose.APPLY && run.status() != PortalRunStatus.RUNNING) {
+			for (AgentRun run : runs.findLatest(clock.instant().minus(Duration.ofHours(1)))) {
+				if (run.agent() == AgentType.OUTREACH_SENDER && run.status() != AgentRunStatus.RUNNING) {
 					return run;
 				}
 			}
@@ -340,9 +342,9 @@ class PortalApplyTest {
 		}
 
 		@Override
-		public Preparation prepare(ApplyTab tab, String url) throws PortalStoppedException {
+		public Preparation prepare(ApplyTab tab, String url) throws AgentStoppedException {
 			if (stopped != null) {
-				throw new PortalStoppedException(stopped);
+				throw new AgentStoppedException(stopped);
 			}
 			return preparations.getOrDefault(id(url), new Ready());
 		}

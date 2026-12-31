@@ -1,18 +1,15 @@
 package com.jobhuntagent.app.run;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
-import com.jobhuntagent.domain.RunMode;
+import com.jobhuntagent.domain.Phase;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
 import com.jobhuntagent.domain.TriggerType;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -21,6 +18,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,6 +42,12 @@ class RunControllerTest {
 	@MockitoBean
 	private RunQueries queries;
 
+	@MockitoBean
+	private AgentRuns agentRuns;
+
+	@MockitoBean
+	private ChangeStreams streams;
+
 	@Autowired
 	RunControllerTest(MockMvc mockMvc) {
 		this.mockMvc = mockMvc;
@@ -51,7 +55,7 @@ class RunControllerTest {
 
 	@Test
 	void startedRunReturns201AndParamsDefaultToManualFull() throws Exception {
-		given(orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL))
+		given(orchestrator.trigger(TriggerType.MANUAL))
 			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING, false));
 
 		mockMvc.perform(post("/api/runs/trigger").with(csrf()))
@@ -63,7 +67,7 @@ class RunControllerTest {
 
 	@Test
 	void resumedRunReturns200() throws Exception {
-		given(orchestrator.trigger(TriggerType.MANUAL, RunMode.FULL))
+		given(orchestrator.trigger(TriggerType.MANUAL))
 			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.RUNNING, true));
 
 		mockMvc.perform(post("/api/runs/trigger").with(csrf()))
@@ -74,26 +78,30 @@ class RunControllerTest {
 
 	@Test
 	void skippedRunReturns200AndParamsArePassedOn() throws Exception {
-		given(orchestrator.trigger(TriggerType.LOGON, RunMode.ACTIVE_ONLY))
+		given(orchestrator.trigger(TriggerType.LOGON))
 			.willReturn(new RunTriggerResult(7L, RUN_DATE, RunStatus.SKIPPED_ALREADY_RAN, false));
 
-		mockMvc.perform(post("/api/runs/trigger").with(csrf()).param("type", "LOGON").param("mode", "ACTIVE_ONLY"))
+		mockMvc.perform(post("/api/runs/trigger").with(csrf()).param("type", "LOGON"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.runId").value(7))
 			.andExpect(jsonPath("$.status").value("SKIPPED_ALREADY_RAN"));
 	}
 
 	@Test
-	void todayReturnsTheRun() throws Exception {
-		given(queries.findToday()).willReturn(Optional.of(new RunView(7, RUN_DATE, RunMode.FULL, TriggerType.MANUAL,
-				RunStatus.FAILED, STARTED, STARTED.plusSeconds(1800), STARTED.plusSeconds(5), "Step 1 failed")));
+	void todayReturnsTheRunWithItsPhases() throws Exception {
+		given(queries.findToday()).willReturn(Optional.of(new RunView(7, RUN_DATE, TriggerType.MANUAL, RunStatus.PARTIAL,
+				STARTED, STARTED.plusSeconds(3600), STARTED.plusSeconds(5), "Job portals: Please sign in.",
+				List.of(new RunView.PhaseView(Phase.PORTALS, RunStatus.PARTIAL, "Please sign in.", 1, STARTED,
+						STARTED.plusSeconds(1800), STARTED.plusSeconds(5))),
+				List.of())));
 
 		mockMvc.perform(get("/api/runs/today"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.id").value(7))
 			.andExpect(jsonPath("$.runDate").value("2026-12-18"))
 			.andExpect(jsonPath("$.startedAt").value("2026-12-18T03:15:00Z"))
-			.andExpect(jsonPath("$.errorMessage").value("Step 1 failed"));
+			.andExpect(jsonPath("$.phases[0].phase").value("PORTALS"))
+			.andExpect(jsonPath("$.phases[0].message").value("Please sign in."));
 	}
 
 	@Test
@@ -102,21 +110,18 @@ class RunControllerTest {
 	}
 
 	@Test
-	void stepsAreReturnedWithTheirJson() throws Exception {
-		ObjectNode output = JsonMapper.shared().createObjectNode().put("found", 3);
-		given(queries.findSteps(7)).willReturn(Optional.of(List.of(new StepView(1, "Connections", RunStatus.SUCCEEDED,
-				2, null, output, null, BigDecimal.ZERO, STARTED, STARTED.plusSeconds(5)))));
-
-		mockMvc.perform(get("/api/runs/7/steps"))
+	void thePhasesAreExplained() throws Exception {
+		mockMvc.perform(get("/api/phases"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$[0].stepNo").value(1))
-			.andExpect(jsonPath("$[0].attempt").value(2))
-			.andExpect(jsonPath("$[0].output.found").value(3));
+			.andExpect(jsonPath("$.length()").value(5))
+			.andExpect(jsonPath("$[1].title").value("LinkedIn hiring posts"));
 	}
 
 	@Test
-	void stepsOfAnUnknownRunReturn404() throws Exception {
-		mockMvc.perform(get("/api/runs/99/steps")).andExpect(status().isNotFound());
+	void theRunCanBeStopped() throws Exception {
+		mockMvc.perform(post("/api/runs/stop").with(csrf())).andExpect(status().isAccepted());
+
+		verify(orchestrator).stopNow();
 	}
 
 	@Test

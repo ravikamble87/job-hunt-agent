@@ -5,13 +5,9 @@ import java.time.Duration;
 
 /**
  * Tells the user what a step is doing, live and in plain words. Each call adds one entry to
- * the journal of the run; messages are short sentences without jargon, and everything
+ * the journal of the agent; messages are short sentences without jargon, and everything
  * technical goes into the details. A call never fails the step: an entry that cannot be
  * stored is dropped.
- * <p>
- * Steps normally use the shortcuts on {@link StepContext}. {@link #prompt} and
- * {@link #modelReply} are not for steps but for {@code LlmClient}, which calls them around
- * every model call. So each call shows up in the viewer without any code in the step.
  */
 public interface RunEvents {
 

@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -57,7 +58,7 @@ abstract class PortalApplierContractTest {
 
 	@Test
 	void withoutASignInItStops() {
-		assertThatExceptionOfType(PortalStoppedException.class)
+		assertThatExceptionOfType(AgentStoppedException.class)
 			.isThrownBy(() -> applier().prepare(new ScriptedTab(jobPageSignedOut()), URL))
 			.withMessageContaining("signed in");
 	}

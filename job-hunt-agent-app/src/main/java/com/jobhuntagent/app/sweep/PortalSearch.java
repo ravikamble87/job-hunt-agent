@@ -1,5 +1,8 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
+import com.jobhuntagent.app.run.AgentRunner;
+import com.jobhuntagent.app.run.AgentRuns;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -9,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -17,14 +19,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
-import com.jobhuntagent.domain.PortalRunPurpose;
-import com.jobhuntagent.domain.PortalRunStatus;
+import com.jobhuntagent.domain.AgentType;
+import com.jobhuntagent.domain.AgentRunStatus;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,6 +58,10 @@ class PortalSearch {
 
 	}
 
+	/** A search ends when it has found this many jobs with at least this score. */
+	record Goal(int minScore, int jobs) {
+	}
+
 	private record Candidate(long id, FoundJob job, int points) {
 	}
 
@@ -62,7 +69,7 @@ class PortalSearch {
 
 	private final PortalBrowser browser;
 
-	private final PortalRuns runs;
+	private final AgentRuns runs;
 
 	private final JobPostings postings;
 
@@ -74,6 +81,8 @@ class PortalSearch {
 
 	private final List<PortalSettings> portals;
 
+	private final Goal goal;
+
 	private final Clock clock;
 
 	private final Pause pause;
@@ -83,21 +92,24 @@ class PortalSearch {
 	/** The threads of the searches that are going on, by the id of their run. */
 	private final Map<Long, Thread> running = new ConcurrentHashMap<>();
 
-	private final Set<Long> stoppedByUser = ConcurrentHashMap.newKeySet();
+	/** The runs that were told to stop, and why. */
+	private final Map<Long, String> stopped = new ConcurrentHashMap<>();
 
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
 	@Autowired
-	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, PortalRuns runs, JobPostings postings,
+	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
 			RuleJobScorer firstScorer, JobScorer scorer, TrackerCopy trackerCopy, JobHuntSettings settings,
 			Clock clock) {
 		this(agents, browser, runs, postings, firstScorer, scorer, trackerCopy, settings.portals(),
-				settings.run().maxParallelPortals(), clock, Thread::sleep);
+				settings.run().maxParallelPortals(),
+				new Goal(settings.apply().minMatchScore(), settings.apply().maxJobsPerPortalPerRun()), clock, Thread::sleep);
 	}
 
-	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, PortalRuns runs, JobPostings postings,
+	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
 			RuleJobScorer firstScorer, JobScorer scorer, TrackerCopy trackerCopy, List<PortalSettings> portals,
-			int maxParallel, Clock clock, Pause pause) {
+			int maxParallel, Goal goal, Clock clock, Pause pause) {
+		this.goal = goal;
 		this.agents = agents.stream().collect(Collectors.toMap(PortalAgent::portal, Function.identity()));
 		this.browser = browser;
 		this.runs = runs;
@@ -115,12 +127,20 @@ class PortalSearch {
 	List<String> start() {
 		List<String> started = new ArrayList<>();
 		for (PortalSettings portal : searchable()) {
-			runs.start(portal.name(), PortalRunPurpose.SEARCH).ifPresent(runId -> {
+			runs.start(portal.name(), AgentType.PORTAL_SEARCH, null).ifPresent(runId -> {
 				started.add(portal.name());
 				executor.execute(() -> run(portal, runId));
 			});
 		}
 		return started;
+	}
+
+	/**
+	 * Searches one portal in the thread of the caller, for the daily run. Returns how it ended;
+	 * empty if somebody is already working there.
+	 */
+	Optional<AgentRunner.Outcome> search(PortalSettings portal, long dailyRunId) {
+		return runs.start(portal.name(), AgentType.PORTAL_SEARCH, dailyRunId).map(runId -> run(portal, runId));
 	}
 
 	/** Switched on in the settings, and the app knows its pages. */
@@ -133,28 +153,28 @@ class PortalSearch {
 		executor.shutdownNow();
 	}
 
-	/** Ends all searches as soon as possible. What was read so far stays. */
-	void stopAll() {
+	/** Ends all searches as soon as possible. What was read so far stays. The reason is for the user. */
+	void stopAll(String reason) {
 		for (Long runId : running.keySet()) {
 			// Atomic with the removal in run(), so that nothing is interrupted after its search has ended.
 			running.computeIfPresent(runId, (id, thread) -> {
-				stoppedByUser.add(id);
+				stopped.put(id, reason);
 				thread.interrupt();
 				return thread;
 			});
 		}
 	}
 
-	private void run(PortalSettings portal, long runId) {
+	private AgentRunner.Outcome run(PortalSettings portal, long runId) {
 		running.put(runId, Thread.currentThread());
-		PortalRunStatus status;
+		AgentRunStatus status;
 		String message;
 		try {
 			runs.activity(runId, "Waiting for another website to finish.", null);
 			places.acquire();
 			try (PortalTab tab = browser.openTab(portal.url())) {
 				new Search(portal, agents.get(portal.name()), tab, runId, runs.events(runId)).run();
-				status = PortalRunStatus.DONE;
+				status = AgentRunStatus.DONE;
 				// The page shows the numbers.
 				message = null;
 			}
@@ -162,35 +182,37 @@ class PortalSearch {
 				places.release();
 			}
 		}
-		catch (PortalStoppedException ex) {
-			status = PortalRunStatus.STOPPED;
+		catch (AgentStoppedException ex) {
+			status = AgentRunStatus.STOPPED;
 			message = ex.getMessage();
 		}
 		catch (InterruptedException ex) {
-			status = PortalRunStatus.FAILED;
+			status = AgentRunStatus.FAILED;
 			message = "The app was closed during the search.";
 		}
 		catch (RuntimeException ex) {
 			log.error("The search on {} failed", portal.name(), ex);
-			status = PortalRunStatus.FAILED;
+			status = AgentRunStatus.FAILED;
 			message = "Something went wrong. The log file of the app has the details.";
 		}
 		running.remove(runId);
 		// Otherwise the interrupt would break the database connection used next.
 		Thread.interrupted();
 		// An interrupt can show up as any kind of error.
-		if (stoppedByUser.remove(runId) && status != PortalRunStatus.DONE) {
-			status = PortalRunStatus.STOPPED;
-			message = "You stopped the search.";
+		String reason = stopped.remove(runId);
+		if (reason != null && status != AgentRunStatus.DONE) {
+			status = AgentRunStatus.STOPPED;
+			message = reason;
 		}
 		// Not after a failure: the app may be closing.
-		if (status != PortalRunStatus.FAILED) {
+		if (status != AgentRunStatus.FAILED) {
 			trackerCopy.writeAfterRun(runs.events(runId));
 		}
 		end(runId, status, message);
+		return new AgentRunner.Outcome(status, message);
 	}
 
-	private void end(long runId, PortalRunStatus status, String message) {
+	private void end(long runId, AgentRunStatus status, String message) {
 		try {
 			if (message != null) {
 				runs.problem(runId, message);
@@ -217,6 +239,11 @@ class PortalSearch {
 
 		private int unreadable;
 
+		/** Counted by the thread of the model. */
+		private final AtomicInteger good = new AtomicInteger();
+
+		private int pagesRead;
+
 		Search(PortalSettings portal, PortalAgent agent, PortalTab tab, long runId, RunEvents events) {
 			this.portal = portal;
 			this.agent = agent;
@@ -225,7 +252,7 @@ class PortalSearch {
 			this.events = events;
 		}
 
-		void run() throws PortalStoppedException, InterruptedException {
+		void run() throws AgentStoppedException, InterruptedException {
 			Map<String, FoundJob> found = new LinkedHashMap<>();
 			for (String query : portal.searchQueries()) {
 				if (!found.isEmpty()) {
@@ -240,15 +267,25 @@ class PortalSearch {
 			runs.planToRead(runId, best.size());
 			events.say("I will open the " + best.size() + " that look best, slowly, one after the other.");
 			readAll(best);
-			events.say("Done: " + found.size() + " jobs seen, " + (best.size() - unreadable) + " read.");
+			events.say("Done: " + found.size() + " jobs seen, " + pagesRead + " read, " + good + " of them good.");
 		}
 
 		/** The model gets a thread of its own, so that it thinks during the pauses between two pages. */
-		private void readAll(List<Candidate> best) throws PortalStoppedException, InterruptedException {
+		private void readAll(List<Candidate> best) throws AgentStoppedException, InterruptedException {
 			try (ExecutorService scoring = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory())) {
 				List<Future<?>> scores = new ArrayList<>();
 				try {
 					for (Candidate candidate : best) {
+						// Jobs whose points are not known yet may complete the goal, so these are waited for.
+						if (good.get() + scores.stream().filter(score -> !score.isDone()).count() >= goal.jobs()) {
+							for (Future<?> score : scores) {
+								score.get();
+							}
+						}
+						if (good.get() >= goal.jobs()) {
+							events.say("I have " + good + " good jobs. That is enough for today.");
+							break;
+						}
 						rest();
 						Optional<FoundJob> job = read(candidate);
 						job.ifPresent(full -> scores.add(scoring.submit(() -> score(candidate.id(), full))));
@@ -307,14 +344,14 @@ class PortalSearch {
 		}
 
 		/** Empty if there is no job on the page. The rules score it at once; the model may follow. */
-		private Optional<FoundJob> read(Candidate candidate) throws PortalStoppedException, InterruptedException {
+		private Optional<FoundJob> read(Candidate candidate) throws AgentStoppedException, InterruptedException {
 			FoundJob job = candidate.job();
 			runs.activity(runId, "Reading \"" + job.title() + "\".", null);
 			Optional<JobDetails> details = agent.read(tab, job);
 			if (details.isEmpty()) {
 				events.detail("I could not read the page of \"" + job.title() + "\".", Map.of("url", job.url()));
 				if (++unreadable == MOST_UNREADABLE) {
-					throw new PortalStoppedException("Several job pages look different than expected.");
+					throw new AgentStoppedException("Several job pages look different than expected.");
 				}
 				return Optional.empty();
 			}
@@ -322,12 +359,16 @@ class PortalSearch {
 			postings.saveScore(candidate.id(), firstScorer.score(full, events));
 			postings.saveDetails(candidate.id(), details.get());
 			runs.count(runId, 0, 0, 1);
+			pagesRead++;
 			return Optional.of(full);
 		}
 
 		private Void score(long id, FoundJob job) throws InterruptedException {
 			JobScore score = scorer.score(job, events);
 			postings.saveScore(id, score);
+			if (score.points() >= goal.minScore()) {
+				good.incrementAndGet();
+			}
 			events.detail(score.points() + " of 10: " + job.title() + " at " + job.company(),
 					Map.of("reasons", score.reasons(), "url", job.url()));
 			return null;

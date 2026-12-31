@@ -56,13 +56,13 @@ class SecurityTest {
 
 	@BeforeEach
 	void skipRuns() {
-		given(runTrigger.trigger(any(), any())).willReturn(
+		given(runTrigger.trigger(any())).willReturn(
 				new RunTriggerResult(7L, LocalDate.of(2026, 12, 18), RunStatus.SKIPPED_ALREADY_RAN, false));
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { "/api/companies", "/api/companies/1", "/api/profile", "/api/runs/today",
-			"/api/runs/1/steps", "/api/runs/1/events", "/api/runs/1/events/stream", "/api/steps", "/actuator/info", "/actuator", "/index.html", "/unknown",
+			"/api/runs/1", "/api/runs", "/api/agent-runs/1/events", "/api/changes", "/api/phases", "/actuator/info", "/actuator", "/index.html", "/unknown",
 			"/api/portals/today" })
 	void readingWithoutLoginReturns401(String path) throws Exception {
 		mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
@@ -88,7 +88,7 @@ class SecurityTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/run/today", "/run.html?id=7", "/jobs.html", "/tools.html" })
+	@ValueSource(strings = { "/jobs.html", "/tools.html" })
 	void viewerLeadsToGoogleAndBack(String page) throws Exception {
 		HttpSession session = mockMvc.perform(get(page))
 			.andExpect(status().isFound())
@@ -136,7 +136,7 @@ class SecurityTest {
 	@Test
 	void tokenOpensNothingElse() throws Exception {
 		for (String path : new String[] { "/api/companies", "/api/profile", "/api/runs/today", "/api/runs/trigger",
-				"/api/runs/1/events", "/api/runs/1/events/stream" }) {
+				"/api/agent-runs/1/events", "/api/changes" }) {
 			mockMvc.perform(get(path).header(TriggerTokenFilter.HEADER, TOKEN)).andExpect(status().isUnauthorized());
 		}
 		mockMvc.perform(post("/api/import/tracker").header(TriggerTokenFilter.HEADER, TOKEN).with(csrf()))

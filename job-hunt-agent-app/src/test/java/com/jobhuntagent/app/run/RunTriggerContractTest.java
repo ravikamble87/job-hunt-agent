@@ -13,7 +13,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-import com.jobhuntagent.domain.RunMode;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
 import com.jobhuntagent.domain.TriggerType;
@@ -178,7 +177,7 @@ abstract class RunTriggerContractTest {
 	}
 
 	private RunTriggerResult triggerAt(Instant instant, TriggerType type) {
-		return createTrigger(fixedAt(instant)).trigger(type, RunMode.FULL);
+		return createTrigger(fixedAt(instant)).trigger(type);
 	}
 
 	/** All callers wait for each other, so that they really compete. */
@@ -194,7 +193,7 @@ abstract class RunTriggerContractTest {
 				futures.add(executor.submit(() -> {
 					ready.countDown();
 					go.await();
-					return trigger.trigger(type, RunMode.FULL);
+					return trigger.trigger(type);
 				}));
 			}
 			boolean allReady = ready.await(10, TimeUnit.SECONDS);

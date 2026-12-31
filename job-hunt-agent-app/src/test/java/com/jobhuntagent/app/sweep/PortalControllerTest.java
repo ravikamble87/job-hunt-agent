@@ -1,5 +1,7 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentRuns.AgentRun;
+import com.jobhuntagent.app.run.AgentRuns;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -10,11 +12,10 @@ import java.util.Optional;
 
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
-import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.JobDecision;
-import com.jobhuntagent.domain.PortalRunPurpose;
-import com.jobhuntagent.domain.PortalRunStatus;
+import com.jobhuntagent.domain.AgentType;
+import com.jobhuntagent.domain.AgentRunStatus;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
 
@@ -27,6 +28,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,7 +57,7 @@ class PortalControllerTest {
 	private ApplicationClaims claims;
 
 	@MockitoBean
-	private PortalRuns runs;
+	private AgentRuns runs;
 
 	@MockitoBean
 	private TrackerCopy trackerCopy;
@@ -90,7 +92,7 @@ class PortalControllerTest {
 	@Test
 	void todayStartsAtMidnightInIndia() throws Exception {
 		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(
-				new PortalRun(3, "alpha", PortalRunPurpose.SEARCH, PortalRunStatus.STOPPED, "Please sign in.", 5, 4, 0, 0, null, null, MIDNIGHT, MIDNIGHT)));
+				new AgentRun(3, null, "alpha", AgentType.PORTAL_SEARCH, AgentRunStatus.STOPPED, "Please sign in.", 5, 4, 0, 0, null, null, MIDNIGHT, MIDNIGHT)));
 		given(postings.findSeenSince(MIDNIGHT)).willReturn(List.of(new JobView(1, "alpha", "https://example.com/1", "Java Lead",
 				"Globex", "Pune", null, "UNKNOWN", null, false, 7, List.of("+3 level: Lead"), "RULES", null, null, null, null)));
 
@@ -104,7 +106,7 @@ class PortalControllerTest {
 	void earlierDaysAndTheTimeLeft() throws Exception {
 		given(search.searchable()).willReturn(List.of(new PortalSettings("alpha", "https://alpha.example.com", true,
 				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null)));
-		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new PortalRun(3, "alpha", PortalRunPurpose.SEARCH, PortalRunStatus.RUNNING, null, 30, 30,
+		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new AgentRun(3, null, "alpha", AgentType.PORTAL_SEARCH, AgentRunStatus.RUNNING, null, 30, 30,
 				4, 10, "Reading.", null, MIDNIGHT, null)));
 
 		mockMvc.perform(get("/api/portals/today?days=7"))
@@ -130,7 +132,7 @@ class PortalControllerTest {
 	void stopsTheSearch() throws Exception {
 		mockMvc.perform(post("/api/portals/stop").with(csrf())).andExpect(status().isAccepted());
 
-		verify(search).stopAll();
+		verify(search).stopAll(any());
 		verify(apply).stopAll();
 	}
 

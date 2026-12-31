@@ -96,12 +96,11 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 1. Start today's run:
 
    ```powershell
-   .\scripts\run-daily.ps1                    # all steps
-   .\scripts\run-daily.ps1 -Mode ActiveOnly   # active processes only
-   .\scripts\run-daily.ps1 -Stop              # stop the app, e.g. after changing a setting
+   .\scripts\run-daily.ps1         # starts the app and today's run
+   .\scripts\run-daily.ps1 -Stop   # stops the app, e.g. after changing a setting
    ```
 
-   Run it again to resume a failed run. The script opens the run viewer in the browser; `-NoBrowser` prevents that.
+   Run it again to finish a run that has gaps. The script opens the dashboard in the browser; `-NoBrowser` prevents that.
 
 2. Open <http://localhost:8080>, sign in, and import the tracker from the page "Tools". "Check the tracker import" shows what would change without storing anything.
 

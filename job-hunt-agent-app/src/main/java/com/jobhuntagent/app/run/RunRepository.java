@@ -1,19 +1,16 @@
 package com.jobhuntagent.app.run;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.EnumSet;
+import java.util.Set;
 
-import com.jobhuntagent.domain.DailyStep;
-import com.jobhuntagent.domain.RunMode;
+import com.jobhuntagent.domain.Phase;
 import com.jobhuntagent.domain.RunStatus;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -25,7 +22,7 @@ import org.springframework.stereotype.Repository;
 class RunRepository {
 
 	/** One attempt at a run. The deadline is new for every attempt and so identifies it. */
-	record Attempt(long runId, LocalDate runDate, RunMode mode, OffsetDateTime deadlineAt) {
+	record Attempt(long runId, LocalDate runDate, OffsetDateTime deadlineAt) {
 	}
 
 	/** The run was resumed or closed by someone else; this attempt has to stop. */
@@ -37,64 +34,62 @@ class RunRepository {
 
 	}
 
-	static final String OWNED = " id = :runId AND status = 'RUNNING' AND deadline_at = :deadlineAt ";
+	private static final String OWNED = " id = :runId AND status = 'RUNNING' AND deadline_at = :runDeadline ";
 
 	private final JdbcClient jdbcClient;
 
-	RunRepository(JdbcClient jdbcClient) {
+	private final ApplicationEventPublisher publisher;
+
+	RunRepository(JdbcClient jdbcClient, ApplicationEventPublisher publisher) {
 		this.jdbcClient = jdbcClient;
+		this.publisher = publisher;
 	}
 
 	Attempt findAttempt(long runId) {
-		return jdbcClient.sql("SELECT id, run_date, mode, deadline_at FROM daily_run WHERE id = :runId")
+		return jdbcClient.sql("SELECT id, run_date, deadline_at FROM daily_run WHERE id = :runId")
 			.param("runId", runId)
-			.query(RunRepository::attempt)
+			.query((rs, rowNum) -> new Attempt(rs.getLong("id"), rs.getObject("run_date", LocalDate.class),
+					rs.getObject("deadline_at", OffsetDateTime.class)))
 			.single();
 	}
 
-	/** Outputs of the steps that are complete, by step number; a resume does not repeat these. */
-	Map<Integer, String> findSucceededOutputs(long runId) {
-		Map<Integer, String> outputs = new HashMap<>();
-		jdbcClient.sql("SELECT step_no, output_json FROM run_step WHERE run_id = :runId AND status = 'SUCCEEDED'")
+	/** A resume does not repeat these. */
+	Set<Phase> findSucceeded(long runId) {
+		Set<Phase> phases = EnumSet.noneOf(Phase.class);
+		jdbcClient.sql("SELECT phase FROM run_phase WHERE run_id = :runId AND status = 'SUCCEEDED'")
 			.param("runId", runId)
-			.query(rs -> {
-				outputs.put(rs.getInt("step_no"), rs.getString("output_json"));
-			});
-		return outputs;
+			.query(String.class)
+			.list()
+			.forEach(phase -> phases.add(Phase.valueOf(phase)));
+		return phases;
 	}
 
-	/** A repeated step reuses its row: the attempt number goes up and the old result goes. */
-	void startStep(Attempt attempt, DailyStep step, String inputJson, Instant now) {
+	/** A repeated phase reuses its row: the attempt number goes up and the old result goes. */
+	void startPhase(Attempt attempt, Phase phase, Instant now, Instant deadline) {
 		int rows = jdbcClient.sql("""
-				INSERT INTO run_step AS s (run_id, step_no, name, status, input_json, started_at)
-				SELECT id, :stepNo, :name, 'RUNNING', CAST(:input AS jsonb), :now
-				FROM daily_run WHERE""" + OWNED + """
-				ON CONFLICT (run_id, step_no) DO UPDATE
-				SET name = EXCLUDED.name, status = EXCLUDED.status, input_json = EXCLUDED.input_json,
-				    started_at = EXCLUDED.started_at, attempt = s.attempt + 1,
-				    output_json = NULL, error_message = NULL, finished_at = NULL
+				INSERT INTO run_phase AS p (run_id, phase, status, started_at, deadline_at)
+				SELECT id, :phase, 'RUNNING', :now, :deadline FROM daily_run WHERE""" + OWNED + """
+				ON CONFLICT (run_id, phase) DO UPDATE
+				SET status = EXCLUDED.status, started_at = EXCLUDED.started_at, deadline_at = EXCLUDED.deadline_at,
+				    attempt = p.attempt + 1, message = NULL, finished_at = NULL
 				""")
 			.param("runId", attempt.runId())
-			.param("deadlineAt", attempt.deadlineAt())
-			.param("stepNo", step.number())
-			.param("name", step.title())
-			.param("input", inputJson)
+			.param("runDeadline", attempt.deadlineAt())
+			.param("phase", phase.name())
 			.param("now", now.atOffset(ZoneOffset.UTC))
+			.param("deadline", deadline.atOffset(ZoneOffset.UTC))
 			.update();
 		requireOwned(rows, attempt);
 	}
 
-	void finishStep(Attempt attempt, DailyStep step, RunStatus status, String outputJson, String message,
-			Instant now) {
+	void finishPhase(Attempt attempt, Phase phase, RunStatus status, String message, Instant now) {
 		int rows = jdbcClient.sql("""
-				UPDATE run_step
-				SET status = :status, output_json = CAST(:output AS jsonb), error_message = :message, finished_at = :now
-				WHERE step_no = :stepNo AND run_id = (SELECT id FROM daily_run WHERE""" + OWNED + ")")
+				UPDATE run_phase SET status = :status, message = :message, finished_at = :now
+				WHERE phase = :phase AND run_id = (SELECT id FROM daily_run WHERE""" + OWNED + ")")
 			.param("runId", attempt.runId())
-			.param("deadlineAt", attempt.deadlineAt())
-			.param("stepNo", step.number())
+			.param("runDeadline", attempt.deadlineAt())
+			.param("phase", phase.name())
 			.param("status", status.name())
-			.param("output", outputJson)
 			.param("message", message)
 			.param("now", now.atOffset(ZoneOffset.UTC))
 			.update();
@@ -105,7 +100,7 @@ class RunRepository {
 		int rows = jdbcClient
 			.sql("UPDATE daily_run SET status = :status, error_message = :message, finished_at = :now WHERE" + OWNED)
 			.param("runId", attempt.runId())
-			.param("deadlineAt", attempt.deadlineAt())
+			.param("runDeadline", attempt.deadlineAt())
 			.param("status", status.name())
 			.param("message", message)
 			.param("now", now.atOffset(ZoneOffset.UTC))
@@ -113,26 +108,16 @@ class RunRepository {
 		requireOwned(rows, attempt);
 	}
 
-	/** Runs whose process died, locked until the caller's transaction has closed them. */
-	List<Attempt> findOverdueAttempts(Instant now) {
+	/** Closes the runs and phases of a process that is gone. Returns how many runs. */
+	int failUnfinished(String message, Instant now) {
 		return jdbcClient.sql("""
-				SELECT id, run_date, mode, deadline_at FROM daily_run
-				WHERE status = 'RUNNING' AND deadline_at <= :now ORDER BY id FOR UPDATE
-				""").param("now", now.atOffset(ZoneOffset.UTC)).query(RunRepository::attempt).list();
-	}
-
-	/** Closes runs whose process died, together with the step it was in. Returns how many. */
-	int failOverdueRuns(String message, Instant now) {
-		return jdbcClient.sql("""
-				WITH overdue AS (
-				    UPDATE daily_run SET status = 'FAILED', error_message = :message, finished_at = :now
-				    WHERE status = 'RUNNING' AND deadline_at <= :now
-				    RETURNING id
-				), steps AS (
-				    UPDATE run_step SET status = 'FAILED', error_message = :message, finished_at = :now
-				    WHERE status = 'RUNNING' AND run_id IN (SELECT id FROM overdue)
+				WITH runs AS (
+				    UPDATE daily_run SET status = 'FAILED', error_message = :message, finished_at = GREATEST(:now, started_at)
+				    WHERE status = 'RUNNING' RETURNING id
+				), phases AS (
+				    UPDATE run_phase SET status = 'FAILED', message = :message, finished_at = :now WHERE status = 'RUNNING'
 				)
-				SELECT count(*) FROM overdue
+				SELECT count(*) FROM runs
 				""")
 			.param("message", message)
 			.param("now", now.atOffset(ZoneOffset.UTC))
@@ -140,15 +125,11 @@ class RunRepository {
 			.single();
 	}
 
-	private static Attempt attempt(ResultSet rs, int rowNum) throws SQLException {
-		return new Attempt(rs.getLong("id"), rs.getObject("run_date", LocalDate.class),
-				RunMode.valueOf(rs.getString("mode")), rs.getObject("deadline_at", OffsetDateTime.class));
-	}
-
-	private static void requireOwned(int rows, Attempt attempt) {
+	private void requireOwned(int rows, Attempt attempt) {
 		if (rows == 0) {
 			throw new AttemptLostException(attempt);
 		}
+		publisher.publishEvent(Changed.NOW);
 	}
 
 }

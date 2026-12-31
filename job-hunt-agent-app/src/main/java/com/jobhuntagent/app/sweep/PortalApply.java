@@ -1,5 +1,7 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
+import com.jobhuntagent.app.run.AgentRuns;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -29,8 +31,8 @@ import com.jobhuntagent.app.sweep.PortalApplier.Ready;
 import com.jobhuntagent.app.sweep.PortalApplier.Result;
 import com.jobhuntagent.app.sweep.PortalApplier.Unclear;
 import com.jobhuntagent.domain.AppliedBy;
-import com.jobhuntagent.domain.PortalRunPurpose;
-import com.jobhuntagent.domain.PortalRunStatus;
+import com.jobhuntagent.domain.AgentType;
+import com.jobhuntagent.domain.AgentRunStatus;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,7 +63,7 @@ class PortalApply {
 
 	private final PortalBrowser browser;
 
-	private final PortalRuns runs;
+	private final AgentRuns runs;
 
 	private final JobPostings postings;
 
@@ -89,14 +91,14 @@ class PortalApply {
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
 	@Autowired
-	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, PortalRuns runs, JobPostings postings,
+	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, JobPostings postings,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
 			TrackerCopy trackerCopy, JobHuntSettings settings, Clock clock) {
 		this(appliers, browser, runs, postings, claims, caps, appliedElsewhere, answers, trackerCopy,
 				settings.portals(), settings.apply(), clock, (stop, length) -> stop.await(length.toMillis(), TimeUnit.MILLISECONDS));
 	}
 
-	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, PortalRuns runs, JobPostings postings,
+	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, JobPostings postings,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
 			TrackerCopy trackerCopy, List<PortalSettings> portals, JobHuntSettings.Apply settings, Clock clock, Pause pause) {
 		this.appliers = appliers.stream().collect(Collectors.toMap(PortalApplier::portal, Function.identity()));
@@ -121,7 +123,7 @@ class PortalApply {
 			if (postings.findToApply(portal.name(), settings.minMatchScore()).isEmpty()) {
 				continue;
 			}
-			runs.start(portal.name(), PortalRunPurpose.APPLY).ifPresent(runId -> {
+			runs.start(portal.name(), AgentType.OUTREACH_SENDER, null).ifPresent(runId -> {
 				stops.put(runId, new CountDownLatch(1));
 				started.add(portal.name());
 				executor.execute(() -> run(portal, runId));
@@ -163,33 +165,33 @@ class PortalApply {
 	}
 
 	private void run(PortalSettings portal, long runId) {
-		PortalRunStatus status = PortalRunStatus.DONE;
+		AgentRunStatus status = AgentRunStatus.DONE;
 		String message;
 		try {
 			message = applyToTicked(portal, runId, stops.get(runId));
 		}
-		catch (PortalStoppedException ex) {
-			status = PortalRunStatus.STOPPED;
+		catch (AgentStoppedException ex) {
+			status = AgentRunStatus.STOPPED;
 			message = ex.getMessage();
 		}
 		catch (InterruptedException ex) {
-			status = PortalRunStatus.FAILED;
+			status = AgentRunStatus.FAILED;
 			message = "The app was closed halfway.";
 			// Otherwise the interrupt would break the database connection used next.
 			Thread.interrupted();
 		}
 		catch (RuntimeException ex) {
 			log.error("Applying on {} failed", portal.name(), ex);
-			status = PortalRunStatus.FAILED;
+			status = AgentRunStatus.FAILED;
 			message = "Something went wrong. The log file of the app has the details.";
 		}
 		stops.remove(runId);
 		// Not after a failure: the app may be closing.
-		if (status != PortalRunStatus.FAILED) {
+		if (status != AgentRunStatus.FAILED) {
 			trackerCopy.writeAfterRun(runs.events(runId));
 		}
 		try {
-			if (status != PortalRunStatus.DONE) {
+			if (status != AgentRunStatus.DONE) {
 				runs.problem(runId, message);
 			}
 			runs.finish(runId, status, message);
@@ -201,7 +203,7 @@ class PortalApply {
 
 	/** Returns what came out, for the user. */
 	private String applyToTicked(PortalSettings portal, long runId, CountDownLatch stop)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		RunEvents events = runs.events(runId);
 		runs.activity(runId, "Checking where you applied before.", null);
 		int known;
@@ -210,7 +212,7 @@ class PortalApply {
 		}
 		catch (IllegalStateException ex) {
 			log.warn("Nothing is applied to", ex);
-			throw new PortalStoppedException("I cannot read the lists of your earlier applications, so I do not apply.");
+			throw new AgentStoppedException("I cannot read the lists of your earlier applications, so I do not apply.");
 		}
 		if (known > 0) {
 			events.say("I learned about " + known + " earlier applications, so that I do not repeat them.");
@@ -244,7 +246,7 @@ class PortalApply {
 				switch (apply(portal, appliers.get(portal.name()), tab, job, events)) {
 					case Applied applied -> sent++;
 					case LeftToUser other -> left++;
-					case Unclear unclear -> throw new PortalStoppedException("I am not sure whether \"" + job.title()
+					case Unclear unclear -> throw new AgentStoppedException("I am not sure whether \"" + job.title()
 							+ "\" was sent. Please look on " + portal.name() + ". I will not try it again.");
 				}
 			}
@@ -253,7 +255,7 @@ class PortalApply {
 	}
 
 	private Result apply(PortalSettings portal, PortalApplier applier, ApplyTab tab, JobToApply job, RunEvents events)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		switch (applier.prepare(tab, job.url())) {
 			case Applied applied -> {
 				claims.recordApplied(job.id(), portal.name(), job.fingerprint(), BusinessTime.dateOf(clock.instant()),
@@ -278,7 +280,7 @@ class PortalApply {
 
 	/** From here on something may be sent, so every error keeps the claim. */
 	private Result submit(PortalApplier applier, ApplyTab tab, JobToApply job, long claimId, RunEvents events)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		Result result = null;
 		try {
 			result = applier.submit(tab, job.url(), answers::answer, events);

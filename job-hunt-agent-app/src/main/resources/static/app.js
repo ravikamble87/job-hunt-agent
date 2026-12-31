@@ -92,7 +92,7 @@ const decide = (job, decision) => call('/api/portals/jobs/' + job.id + '/decisio
 
 (function drawMenu() {
   const pages = [['/', 'Today', 'M3 11l9-8 9 8v10H3z'], ['/jobs.html', 'Jobs', 'M4 8h16v12H4zM9 8V4h6v4'],
-    ['/run/today', 'Practice run', 'M5 4l14 8-14 8z'], ['/tools.html', 'Tools', 'M4 7h16M4 12h16M4 17h16']];
+    ['/tools.html', 'Tools', 'M4 7h16M4 12h16M4 17h16']];
   const menu = byId('menu');
   const fold = element('button');
   fold.type = 'button';

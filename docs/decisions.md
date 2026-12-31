@@ -28,3 +28,11 @@ Choices made while building, where the specification left room. Larger ones are 
 16. **Without `llama3.1:8b` the verifier falls back** to any other model that did not write the text. If there is none, the rules decide alone and the verdict says so (`RULES_ONLY`).
 17. **Scores that only the rules gave are not sent to a model.** The rules are the check there.
 18. **"Paid service"** means a gateway that costs money per call. There is none yet; the guard and the approval exist and are tested.
+
+## The daily run
+
+19. **Phase 5 has reserved time.** The others end early enough that the export always happens, even if they use up everything.
+20. **A trigger during the day repeats only phases with gaps**, and always phase 5. At logon, a day that already has a run is left alone.
+21. **After a restart, an unfinished run counts as failed at once** and can be resumed. Only one app can run at a time, because it takes the port first.
+22. **All seen jobs are stored, not only the good ones.** The duplicate check needs them. Lists show the good ones first.
+23. **"LinkedIn only ever sees one session" is a unique index**: one running agent per place. It also holds for work that is started by hand.

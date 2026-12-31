@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -47,7 +48,7 @@ class NaukriAgent implements PortalAgent {
 
 	@Override
 	public List<FoundJob> search(PortalTab tab, String portalUrl, String query)
-			throws PortalStoppedException, InterruptedException {
+			throws AgentStoppedException, InterruptedException {
 		String words = query.toLowerCase(Locale.ROOT).strip();
 		String url = portalUrl + "/" + words.replaceAll("[^a-z0-9]+", "-") + "-jobs?k="
 				+ URLEncoder.encode(words, StandardCharsets.UTF_8) + "&experience=" + experienceYears + "&jobAge="
@@ -55,7 +56,7 @@ class NaukriAgent implements PortalAgent {
 		LoadedPage page = tab.load(url, CARD);
 		// For a search without a match, Naukri shows other jobs. So no card at all means a new layout.
 		if (!page.complete()) {
-			throw new PortalStoppedException("The page with the results looks different than expected.");
+			throw new AgentStoppedException("The page with the results looks different than expected.");
 		}
 		List<FoundJob> jobs = new ArrayList<>();
 		for (Element card : Jsoup.parse(page.html(), page.url()).select(CARD)) {
@@ -71,13 +72,13 @@ class NaukriAgent implements PortalAgent {
 					(card.selectFirst(".client-company-name") != null) ? PosterType.AGENCY : PosterType.UNKNOWN, null));
 		}
 		if (jobs.isEmpty()) {
-			throw new PortalStoppedException("The list of results looks different than expected.");
+			throw new AgentStoppedException("The list of results looks different than expected.");
 		}
 		return jobs;
 	}
 
 	@Override
-	public Optional<JobDetails> read(PortalTab tab, FoundJob job) throws PortalStoppedException, InterruptedException {
+	public Optional<JobDetails> read(PortalTab tab, FoundJob job) throws AgentStoppedException, InterruptedException {
 		Document page = Jsoup.parse(tab.load(job.url(), JOB_DATA).html());
 		for (Element script : page.select(JOB_DATA)) {
 			JsonNode data = parse(script.data());

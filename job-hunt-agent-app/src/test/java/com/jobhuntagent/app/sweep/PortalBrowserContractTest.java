@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -74,7 +75,7 @@ abstract class PortalBrowserContractTest {
 			}
 			assertThat(tab.look().html()).contains("<p id=\"out\">Twelve");
 			for (String selector : List.of(".two", "#hidden", "#missing")) {
-				assertThatExceptionOfType(PortalStoppedException.class).isThrownBy(() -> tab.click(selector));
+				assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.click(selector));
 			}
 		}
 	}
@@ -83,7 +84,7 @@ abstract class PortalBrowserContractTest {
 	void stopsAtACaptchaARefusalAndAnotherSite() throws Exception {
 		try (PortalTab tab = browser().openTab(site)) {
 			for (String path : List.of("/captcha", "/refused", "/elsewhere")) {
-				assertThatExceptionOfType(PortalStoppedException.class).isThrownBy(() -> tab.load(site + path, ".job"));
+				assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.load(site + path, ".job"));
 			}
 			assertThatIllegalArgumentException().isThrownBy(() -> tab.load("https://other.example.com/", ".job"));
 			assertThatIllegalArgumentException().isThrownBy(() -> tab.load("file:///C:/", ".job"));

@@ -1,6 +1,7 @@
 package com.jobhuntagent.app.run;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -8,11 +9,12 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 import com.jobhuntagent.app.config.BusinessTime;
-import com.jobhuntagent.domain.RunMode;
+import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.domain.RunStatus;
 import com.jobhuntagent.domain.RunTriggerResult;
 import com.jobhuntagent.domain.TriggerType;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -28,21 +30,27 @@ class JdbcRunTrigger implements RunTrigger {
 
 	private final Clock clock;
 
-	private final RunProperties properties;
+	/** For one attempt; a resume gets the full time again. */
+	private final Duration timeLimit;
 
-	JdbcRunTrigger(JdbcClient jdbcClient, Clock clock, RunProperties properties) {
+	@Autowired
+	JdbcRunTrigger(JdbcClient jdbcClient, Clock clock, JobHuntSettings settings) {
+		this(jdbcClient, clock, Duration.ofMinutes(settings.run().totalTimeBudgetMinutes()));
+	}
+
+	JdbcRunTrigger(JdbcClient jdbcClient, Clock clock, Duration timeLimit) {
 		this.jdbcClient = jdbcClient;
 		this.clock = clock;
-		this.properties = properties;
+		this.timeLimit = timeLimit;
 	}
 
 	@Override
-	public RunTriggerResult trigger(TriggerType type, RunMode mode) {
+	public RunTriggerResult trigger(TriggerType type) {
 		// Read the clock once, so run_date and started_at cannot straddle midnight.
 		Instant now = clock.instant();
 		LocalDate runDate = BusinessTime.dateOf(now);
 
-		Optional<Long> inserted = insertRun(runDate, type, mode, now);
+		Optional<Long> inserted = insertRun(runDate, type, now);
 		if (inserted.isPresent()) {
 			return new RunTriggerResult(inserted.get(), runDate, RunStatus.RUNNING, false);
 		}
@@ -54,15 +62,14 @@ class JdbcRunTrigger implements RunTrigger {
 	}
 
 	/** Returns the new id, or empty if the date is already taken. */
-	private Optional<Long> insertRun(LocalDate runDate, TriggerType type, RunMode mode, Instant startedAt) {
+	private Optional<Long> insertRun(LocalDate runDate, TriggerType type, Instant startedAt) {
 		return jdbcClient.sql("""
-				INSERT INTO daily_run (run_date, mode, trigger_type, status, started_at, deadline_at)
-				VALUES (:runDate, :mode, :triggerType, :status, :startedAt, :deadlineAt)
+				INSERT INTO daily_run (run_date, trigger_type, status, started_at, deadline_at)
+				VALUES (:runDate, :triggerType, :status, :startedAt, :deadlineAt)
 				ON CONFLICT (run_date) DO NOTHING
 				RETURNING id
 				""")
 			.param("runDate", runDate)
-			.param("mode", mode.name())
 			.param("triggerType", type.name())
 			.param("status", RunStatus.RUNNING.name())
 			// The PostgreSQL driver maps OffsetDateTime to timestamptz, but not Instant.
@@ -92,7 +99,7 @@ class JdbcRunTrigger implements RunTrigger {
 	}
 
 	private OffsetDateTime deadline(Instant from) {
-		return from.plus(properties.maxDuration()).atOffset(ZoneOffset.UTC);
+		return from.plus(timeLimit).atOffset(ZoneOffset.UTC);
 	}
 
 	private Long findRunId(LocalDate runDate) {

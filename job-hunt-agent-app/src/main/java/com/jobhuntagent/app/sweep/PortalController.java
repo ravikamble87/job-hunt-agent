@@ -1,5 +1,7 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentRuns.AgentRun;
+import com.jobhuntagent.app.run.AgentRuns;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,9 +10,8 @@ import java.util.List;
 import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
-import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.JobDecision;
-import com.jobhuntagent.domain.PortalRunStatus;
+import com.jobhuntagent.domain.AgentRunStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,7 +33,7 @@ import org.springframework.web.server.ResponseStatusException;
 class PortalController {
 
 	/** {@code minutesLeft} is a guess; null if nothing is running. Jobs from {@code goodFrom} points are worth applying to. */
-	record Today(List<String> portals, List<PortalRun> runs, Integer minutesLeft, int goodFrom, int appliesLeft,
+	record Today(List<String> portals, List<AgentRun> runs, Integer minutesLeft, int goodFrom, int appliesLeft,
 			List<JobView> jobs) {
 	}
 
@@ -46,7 +47,7 @@ class PortalController {
 
 	private final ApplicationClaims claims;
 
-	private final PortalRuns runs;
+	private final AgentRuns runs;
 
 	private final JobPostings postings;
 
@@ -56,7 +57,7 @@ class PortalController {
 
 	private final int goodFrom;
 
-	PortalController(PortalSearch search, PortalApply apply, ApplicationClaims claims, PortalRuns runs,
+	PortalController(PortalSearch search, PortalApply apply, ApplicationClaims claims, AgentRuns runs,
 			JobPostings postings, TrackerCopy trackerCopy, Clock clock, JobHuntSettings settings) {
 		this.trackerCopy = trackerCopy;
 		this.apply = apply;
@@ -85,7 +86,7 @@ class PortalController {
 	@PostMapping("/stop")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void stop() {
-		search.stopAll();
+		search.stopAll("You stopped the search.");
 		apply.stopAll();
 	}
 
@@ -93,7 +94,7 @@ class PortalController {
 	@GetMapping("/today")
 	Today today(@RequestParam(defaultValue = "1") int days) {
 		Instant start = BusinessTime.startOfDay(clock.instant());
-		List<PortalRun> latest = runs.findLatest(start);
+		List<AgentRun> latest = runs.findLatest(start);
 		return new Today(search.searchable().stream().map(PortalSettings::name).toList(), latest, minutesLeft(latest),
 				goodFrom, apply.leftToday(), postings.findSeenSince(start.minus(Duration.ofDays(Math.clamp(days, 1, 90) - 1))));
 	}
@@ -131,16 +132,16 @@ class PortalController {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
 	}
 
-	private Integer minutesLeft(List<PortalRun> latest) {
+	private Integer minutesLeft(List<AgentRun> latest) {
 		Integer longest = null;
-		for (PortalRun run : latest) {
+		for (AgentRun run : latest) {
 			PortalSettings portal = search.searchable()
 				.stream()
 				.filter(candidate -> candidate.name().equals(run.portal()))
 				.findFirst()
 				.orElse(null);
 			// Before the lists are read, nobody knows how many pages will follow.
-			if (portal == null || run.status() != PortalRunStatus.RUNNING || run.jobsToRead() == 0) {
+			if (portal == null || run.status() != AgentRunStatus.RUNNING || run.jobsToRead() == 0) {
 				continue;
 			}
 			int secondsPerPage = (portal.minDelaySeconds() + portal.maxDelaySeconds()) / 2 + SECONDS_TO_LOAD;
@@ -151,7 +152,7 @@ class PortalController {
 	}
 
 	@GetMapping("/runs/{id}/events")
-	List<PortalRuns.Event> events(@PathVariable long id, @RequestParam(defaultValue = "0") long after) {
+	List<AgentRuns.Event> events(@PathVariable long id, @RequestParam(defaultValue = "0") long after) {
 		return runs.findEvents(id, after);
 	}
 

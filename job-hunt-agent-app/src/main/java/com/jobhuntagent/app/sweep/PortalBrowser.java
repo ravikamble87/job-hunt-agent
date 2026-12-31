@@ -1,11 +1,13 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
+
 /** The browser that visits the portals. */
 interface PortalBrowser {
 
 	/** The tab only opens pages of this portal. */
-	PortalTab openTab(String portalUrl) throws PortalStoppedException, InterruptedException;
+	PortalTab openTab(String portalUrl) throws AgentStoppedException, InterruptedException;
 
-	ApplyTab openTabToApply(String portalUrl) throws PortalStoppedException, InterruptedException;
+	ApplyTab openTabToApply(String portalUrl) throws AgentStoppedException, InterruptedException;
 
 }

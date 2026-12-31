@@ -8,9 +8,6 @@ the start page. A normal window is enough; no administrator rights are needed. R
 private\config; the logs are in %LOCALAPPDATA%\job-hunt-agent.
 Exit code 0: the run was started, resumed or already exists. 1: something went wrong.
 
-.PARAMETER Mode
-Full runs all eight steps; ActiveOnly checks only processes that are already active.
-
 .PARAMETER TriggerType
 Only MANUAL resumes an unfinished run. LOGON and SCHEDULE are for Task Scheduler, later.
 
@@ -29,9 +26,6 @@ Only stops the app that this script started. Do this after changing settings or 
 # Keep this file plain ASCII: Windows PowerShell 5.1 misreads UTF-8 without a byte-order mark.
 [CmdletBinding()]
 param(
-    [ValidateSet('Full', 'ActiveOnly')]
-    [string] $Mode = 'Full',
-
     [ValidateSet('MANUAL', 'LOGON', 'SCHEDULE')]
     [string] $TriggerType = 'MANUAL',
 
@@ -222,15 +216,14 @@ try {
     }
 
     $headers = @{ 'X-Run-Trigger-Token' = (Get-Setting 'secrets.yaml' 'login' 'runTriggerToken') }
-    $apiMode = if ($Mode -eq 'Full') { 'FULL' } else { 'ACTIVE_ONLY' }
     $run = Invoke-RestMethod -Method Post -Headers $headers -TimeoutSec 30 `
-        -Uri "$baseUrl/api/runs/trigger?type=$TriggerType&mode=$apiMode"
+        -Uri "$baseUrl/api/runs/trigger?type=$TriggerType"
 
     if ($run.resumed) {
         Write-Log "Run $($run.runId) for $($run.runDate) resumed."
     }
     elseif ($run.status -eq 'RUNNING') {
-        Write-Log "Run $($run.runId) for $($run.runDate) started ($apiMode)."
+        Write-Log "Run $($run.runId) for $($run.runDate) started."
     }
     else {
         Write-Log "Nothing started: run $($run.runId) for $($run.runDate) already exists."

@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.util.List;
 
 import org.jsoup.Jsoup;
@@ -37,7 +38,7 @@ abstract class PortalAgentContractTest {
 
 	@Test
 	void anUnknownLayoutIsAReasonToStopAndNotAnEmptyDay() {
-		assertThatExceptionOfType(PortalStoppedException.class)
+		assertThatExceptionOfType(AgentStoppedException.class)
 			.isThrownBy(() -> agent().search(new PageTab("<p>All new!</p>"), PORTAL, "Java Lead"));
 	}
 

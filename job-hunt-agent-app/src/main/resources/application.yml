@@ -51,9 +51,3 @@ server:
     session:
       cookie:
         same-site: lax
-
-app:
-  run:
-    max-duration: 30m
-    # Only the practice steps wait, so that the run viewer has something to show live.
-    placeholder-pause: 1s

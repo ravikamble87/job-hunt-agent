@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,9 +12,9 @@ interface PortalAgent {
 
 	/** The fresh jobs for one search text, best match first as the portal sees it. May be empty. */
 	List<FoundJob> search(PortalTab tab, String portalUrl, String query)
-			throws PortalStoppedException, InterruptedException;
+			throws AgentStoppedException, InterruptedException;
 
 	/** Reads the page of a job. Empty if there is no job on it, for example because it is closed. */
-	Optional<JobDetails> read(PortalTab tab, FoundJob job) throws PortalStoppedException, InterruptedException;
+	Optional<JobDetails> read(PortalTab tab, FoundJob job) throws AgentStoppedException, InterruptedException;
 
 }
