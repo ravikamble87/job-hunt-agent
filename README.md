@@ -145,6 +145,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Today page](docs/dev-log/2026-12-30-phase-2-today-page.md): a menu, stages to fold, a table of jobs with ticks, and a faster search
 - [Applying on Naukri](docs/dev-log/2026-12-30-phase-2-applying.md): only ticked jobs, claimed before the click, and never tried twice when the result is unclear
 - [Export and tracker copy](docs/dev-log/2026-12-31-phase-2-export-and-tracker-copy.md): the list of jobs as a file, and a daily copy of the tracker that never touches the original
+- [2026-12-31: the complete build](docs/dev-log/2026-12-31-phase-2-complete-build.md) and the [audit](docs/dev-log/2026-12-31-audit.md) before it
 
 ## Architecture decisions
 
