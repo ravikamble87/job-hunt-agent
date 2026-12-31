@@ -12,13 +12,27 @@ import jakarta.validation.constraints.NotEmpty;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /** Rules give the score. A model looks only at scores from {@code borderlineFrom} to {@code borderlineTo}. */
-public record ScoringSettings(@Min(0) @Max(60) int experienceYears,
+public record ScoringSettings(@DefaultValue("15") @Min(0) @Max(60) int experienceYears,
 		@DefaultValue("6") @Min(0) @Max(10) int borderlineFrom, @DefaultValue("8") @Min(0) @Max(10) int borderlineTo,
-		@NotEmpty List<@Valid Criterion> criteria) {
+		List<@Valid Criterion> criteria) {
+
+	/** Lists of records cannot have a {@code @DefaultValue}. The same values are in the example file. */
+	private static final List<Criterion> DEFAULTS = List.of(
+			new Criterion("level", 3, null, true, false,
+					List.of("Lead", "Principal", "Architect", "Staff", "Manager", "Senior")),
+			new Criterion("core skills", 3, 1, false, true, List.of("Java", "Spring", "Spring Boot", "Microservices")),
+			new Criterion("platform", 2, 1, false, false,
+					List.of("Kafka", "AWS", "Cloud", "Kubernetes", "Distributed systems")),
+			new Criterion("domain", 2, null, false, false, List.of("Capital Markets", "Banking", "Bank", "FinTech",
+					"Payments", "Trading", "Product Company")));
+
+	public ScoringSettings {
+		criteria = (criteria == null || criteria.isEmpty()) ? DEFAULTS : criteria;
+	}
 
 	@AssertTrue(message = "must have criteria whose points add up to 10")
 	public boolean isPointsComplete() {
-		return criteria == null || criteria.stream().mapToInt(Criterion::points).sum() == 10;
+		return criteria.stream().mapToInt(Criterion::points).sum() == 10;
 	}
 
 	/**

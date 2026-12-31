@@ -1,7 +1,7 @@
 # Added on top of the main application.yml. The tests use the example settings and the literal
 # values below, so they never see a real profile or real credentials. Paths are relative to
 # the module folder.
-JOBHUNT_SETTINGS_FILE: ../config-samples/settings.example.yaml
+JOBHUNT_CONFIG_DIR: ../private.example/config
 
 # Many contexts are open at the same time, and a local PostgreSQL allows 100 connections.
 spring:
@@ -19,7 +19,7 @@ jobhunt:
   database:
     password: test-password
   paths:
-    private-folder: ../config-samples
+    private-folder: ../private.example
 
 app:
   run:

@@ -11,7 +11,7 @@ class SweepConfig {
 	/** Creating it does not open Chrome yet. */
 	@Bean
 	ChromePortalBrowser portalBrowser(PathSettings paths) {
-		return new ChromePortalBrowser(paths.chromeProfileFolder(), false, 15_000);
+		return new ChromePortalBrowser(paths.browserProfileFolder(), false, 15_000);
 	}
 
 }

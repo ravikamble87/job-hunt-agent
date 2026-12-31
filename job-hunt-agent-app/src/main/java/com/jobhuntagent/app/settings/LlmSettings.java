@@ -16,58 +16,69 @@ import jakarta.validation.constraints.Positive;
 
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** {@code usdToInr} converts the cost estimates of Claude, which come in dollars. */
-public record LlmSettings(@Valid @DefaultValue Models models, @Valid @DefaultValue Claude claude,
-		@Valid @DefaultValue Ollama ollama, @Valid @DefaultValue Gemini gemini, @NotNull @Positive BigDecimal usdToInr) {
+/** The models that may be used, none of them with a paid key. */
+public record LlmSettings(@Valid @DefaultValue Pinned pinned, @Valid @DefaultValue Claude claude,
+		@Valid @DefaultValue Ollama ollama, @Valid @DefaultValue Gemini gemini) {
 
 	/** Pins a task to one model. Null, the normal case, leaves the choice to the app. */
-	public record Models(@Valid Model score, @Valid Model extract, @Valid Model research, @Valid Model draft,
-			@Valid Model judge) {
+	public record Pinned(@Valid Model score, @Valid Model extract, @Valid Model research, @Valid Model draft,
+			@Valid Model verify) {
 
-		public Optional<Model> pinned(LlmTask task) {
+		public Optional<Model> forTask(LlmTask task) {
 			return Optional.ofNullable(switch (task) {
 				case SCORE -> score;
 				case EXTRACT -> extract;
 				case RESEARCH -> research;
 				case DRAFT -> draft;
-				case JUDGE -> judge;
+				case VERIFY -> verify;
 			});
 		}
 
 	}
 
 	public record Model(@NotNull LlmProvider provider, @NotBlank String model) {
+
+		/** As it is shown and stored, such as "ollama:qwen2.5:7b". */
+		public String label() {
+			return provider.name().toLowerCase() + ":" + model;
+		}
+
 	}
 
 	/** {@code dailyCallCap} counts every attempt, per Indian calendar day. */
-	public record Claude(@DefaultValue("claude") @NotBlank String command,
-			@DefaultValue("40") @Min(0) int dailyCallCap,
-			@DefaultValue("0.50") @NotNull @Positive BigDecimal maxBudgetUsdPerCall,
+	public record Claude(@DefaultValue("true") boolean enabled, @DefaultValue("claude") @NotBlank String command,
+			@DefaultValue("sonnet") @NotBlank String model, @DefaultValue("40") @Min(0) int dailyCallCap,
+			@DefaultValue("0.5") @NotNull @Positive BigDecimal maxBudgetUsdPerCall,
 			@DefaultValue("5m") @NotNull Duration timeout) {
 	}
 
+	/** The verifier checks what the primary model and Claude wrote, so it should be another model. */
 	public record Ollama(
 			@DefaultValue("http://localhost:11434") @Pattern(regexp = "https?://.+",
-					message = "must start with http:// or https://") String baseUrl,
-			@DefaultValue("qwen2.5:7b") @NotBlank String model) {
-	}
+					message = "must start with http:// or https://") String url,
+			@DefaultValue("qwen2.5:7b") @NotBlank String primaryModel,
+			@DefaultValue("llama3.1:8b") @NotBlank String verifierModel) {
 
-	/** Without a key Gemini is not used. */
-	public record Gemini(String apiKey, String model) {
-
-		@AssertTrue(message = "needs a model when api-key is set")
-		public boolean isModelNamed() {
-			return !enabled() || (model != null && !model.isBlank());
+		@AssertTrue(message = "must have a verifierModel other than its primaryModel")
+		public boolean isVerifierDifferent() {
+			return primaryModel == null || !primaryModel.equals(verifierModel);
 		}
 
-		public boolean enabled() {
-			return apiKey != null && !apiKey.isBlank();
+	}
+
+	/** The key is in secrets.yaml. */
+	public record Gemini(@DefaultValue("false") boolean enabled, String apiKey,
+			@DefaultValue("gemini-2.5-flash") @NotBlank String model) {
+
+		@AssertTrue(message = "needs an apiKey in secrets.yaml when it is enabled")
+		public boolean isKeyGiven() {
+			return !enabled || (apiKey != null && !apiKey.isBlank());
 		}
 
 		/** Keeps the key out of logs. */
 		@Override
 		public String toString() {
-			return "Gemini[model=" + model + ", enabled=" + enabled() + "]";
+			return "Gemini[model=" + model + ", enabled=" + enabled + "]";
 		}
 
 	}

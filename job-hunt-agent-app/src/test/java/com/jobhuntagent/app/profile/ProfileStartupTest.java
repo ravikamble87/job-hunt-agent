@@ -20,7 +20,7 @@ class ProfileStartupTest {
 
 	@Test
 	void startsWithValidFiles() {
-		contextRunner.withBean(PathSettings.class, () -> paths("../config-samples"))
+		contextRunner.withBean(PathSettings.class, () -> paths("../private.example/input"))
 			.run(context -> assertThat(context).hasNotFailed().hasSingleBean(CandidateProfile.class));
 	}
 
@@ -30,7 +30,7 @@ class ProfileStartupTest {
 			assertThat(context).hasFailed();
 			FailureAnalysis analysis = new InvalidProfileFailureAnalyzer().analyze(context.getStartupFailure());
 			assertThat(analysis.getDescription()).contains("File not found");
-			assertThat(analysis.getAction()).contains("config-samples/README.md");
+			assertThat(analysis.getAction()).contains("private.example/README.md");
 		});
 	}
 

@@ -42,7 +42,7 @@ job-hunt-agent/
 ├─ pom.xml                     parent POM: Spring Boot parent, Spring AI BOM, Java 21
 ├─ job-hunt-agent-domain/      domain enums and records
 ├─ job-hunt-agent-app/         Spring Boot application and Dockerfile
-├─ config-samples/             sample profile files and their format
+├─ private.example/            example of the private folder: settings, profile files
 ├─ deploy/                     optional Docker Compose stack
 ├─ scripts/                    database setup, daily run and Git hooks
 ├─ docs/architecture.md        the target architecture, and what of it is built
@@ -66,17 +66,34 @@ cd job-hunt-agent
 docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 ```
 
-### Start the app and the daily run
+### First-time setup
 
-1. In PowerShell as administrator, prepare the database. This also creates `private/settings.yaml`, which Git ignores:
+**The folder `private` is never committed.** It holds your settings, passwords, resume, tracker and sign-ins; Git ignores it and a pre-commit hook blocks it.
+
+1. Create it from the example, and turn the hook on:
+
+   ```powershell
+   Copy-Item -Recurse private.example private
+   .\scripts\install-hooks.ps1
+   ```
+
+2. Put your own files into `private/input` and your values into `private/config` ([what goes where](private.example/README.md)). Every setting is explained in its file and has a default; the few required ones are marked.
+
+3. In PowerShell as administrator, prepare the database. This writes the connection into `private/config/secrets.yaml`:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1
    ```
 
-2. Fill in the rest of `private/settings.yaml`; every setting is explained in it. Put `profile-facts.yaml` and `keyword-bank.yaml` into `private/` ([format](config-samples/README.md)).
+4. Sign in once to Google, LinkedIn and the job portals, in the app's own Chrome profile. The app never sees a password:
 
-3. Start today's run:
+   ```powershell
+   .\scripts\sign-in.ps1
+   ```
+
+### Start the app and the daily run
+
+1. Start today's run:
 
    ```powershell
    .\scripts\run-daily.ps1                    # all steps
@@ -86,7 +103,7 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
 
    Run it again to resume a failed run. The script opens the run viewer in the browser; `-NoBrowser` prevents that.
 
-4. Open <http://localhost:8080>, sign in, and import the tracker from the page "Tools". "Check the tracker import" shows what would change without storing anything.
+2. Open <http://localhost:8080>, sign in, and import the tracker from the page "Tools". "Check the tracker import" shows what would change without storing anything.
 
 The `Dockerfile` and `deploy/docker-compose.yaml` are optional and not part of the daily run.
 

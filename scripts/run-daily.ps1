@@ -5,7 +5,7 @@ Starts the app if needed and triggers today's run. Needs no Docker.
 .DESCRIPTION
 Checks PostgreSQL, builds and starts the app in the background, triggers the run and opens
 the start page. A normal window is enough; no administrator rights are needed. Run it again after a failure to resume today's run. Settings come from
-private\settings.yaml; the logs are in %LOCALAPPDATA%\job-hunt-agent.
+private\config; the logs are in %LOCALAPPDATA%\job-hunt-agent.
 Exit code 0: the run was started, resumed or already exists. 1: something went wrong.
 
 .PARAMETER Mode
@@ -48,7 +48,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $root = Split-Path -Parent $PSScriptRoot
-$settingsFile = Join-Path $root 'private\settings.yaml'
+$configFolder = Join-Path $root 'private\config'
 $jar = Join-Path $root 'job-hunt-agent-app\target\job-hunt-agent-app-0.1.0-SNAPSHOT.jar'
 $logFolder = Join-Path $env:LOCALAPPDATA 'job-hunt-agent'
 $logFile = Join-Path $logFolder 'run-daily.log'
@@ -61,15 +61,15 @@ function Write-Log([string] $Message) {
     [IO.File]::AppendAllText($logFile, $line + [Environment]::NewLine)
 }
 
-# Reads "section: name: value" from the settings file. Like in the app, an environment
+# Reads "section: name: value" from a settings file. Like in the app, an environment
 # variable such as JOBHUNT_SERVER_PORT wins.
-function Get-Setting([string] $Section, [string] $Name) {
-    $override = [Environment]::GetEnvironmentVariable(('JOBHUNT_{0}_{1}' -f $Section, $Name.Replace('-', '')).ToUpperInvariant())
+function Get-Setting([string] $File, [string] $Section, [string] $Name) {
+    $override = [Environment]::GetEnvironmentVariable(('JOBHUNT_{0}_{1}' -f $Section, $Name).ToUpperInvariant())
     if ($override) {
         return $override
     }
     $inside = $false
-    foreach ($line in [IO.File]::ReadAllLines($settingsFile)) {
+    foreach ($line in [IO.File]::ReadAllLines((Join-Path $configFolder $File))) {
         if ($line -match '^  [^\s#]') {
             $inside = $line -match "^  ${Section}:"
         }
@@ -194,10 +194,10 @@ try {
         Stop-App
         exit 0
     }
-    if (-not (Test-Path -LiteralPath $settingsFile)) {
-        throw 'private\settings.yaml not found. Run scripts\setup-postgres.ps1 first; it creates the file.'
+    if (-not (Test-Path -LiteralPath (Join-Path $configFolder 'secrets.yaml'))) {
+        throw 'private\config\secrets.yaml not found. Run scripts\setup-postgres.ps1 first; it creates the folder.'
     }
-    $port = Get-Setting 'server' 'port'
+    $port = Get-Setting 'settings.yaml' 'server' 'port'
     if (-not $port) {
         $port = '8080'
     }
@@ -207,8 +207,8 @@ try {
         Write-Log 'The app is already running.'
     }
     else {
-        if ((Get-Setting 'database' 'url') -notmatch '^jdbc:postgresql://([^:/?]+)(?::(\d+))?/') {
-            throw 'jobhunt.database.url in private\settings.yaml is missing or not a PostgreSQL address.'
+        if ((Get-Setting 'secrets.yaml' 'database' 'url') -notmatch '^jdbc:postgresql://([^:/?]+)(?::(\d+))?/') {
+            throw 'jobhunt.database.url in private\config\secrets.yaml is missing or not a PostgreSQL address.'
         }
         $databaseHost = $Matches[1]
         $databasePort = if ($Matches[2]) { [int] $Matches[2] } else { 5432 }
@@ -221,7 +221,7 @@ try {
         Start-App $baseUrl
     }
 
-    $headers = @{ 'X-Run-Trigger-Token' = (Get-Setting 'login' 'run-trigger-token') }
+    $headers = @{ 'X-Run-Trigger-Token' = (Get-Setting 'secrets.yaml' 'login' 'runTriggerToken') }
     $apiMode = if ($Mode -eq 'Full') { 'FULL' } else { 'ACTIVE_ONLY' }
     $run = Invoke-RestMethod -Method Post -Headers $headers -TimeoutSec 30 `
         -Uri "$baseUrl/api/runs/trigger?type=$TriggerType&mode=$apiMode"

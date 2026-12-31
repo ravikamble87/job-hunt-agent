@@ -10,7 +10,7 @@ Status: Phase 1 is done, Phase 2 (GenAI) has started with the run viewer. Workin
 
 ## Commands
 
-Run everything from the repository root; the modules depend on the parent POM and each other. Tests use the local test database if `private/settings.yaml` exists (`LocalTestDatabase`, one schema per context), otherwise and on CI a container (needs Docker).
+Run everything from the repository root; the modules depend on the parent POM and each other. Tests use the local test database if `private/config/secrets.yaml` exists (`LocalTestDatabase`, one schema per context), otherwise and on CI a container (needs Docker).
 
 ```bash
 # Build and run all tests (CI runs the same without clean)
@@ -34,7 +34,7 @@ Keep the quotes around `-D` arguments containing dots: Windows PowerShell splits
 To run the app from the IDE, either:
 
 - Run `TestJobHuntAgentAppApplication` (test sources, working directory `job-hunt-agent-app`): a throwaway database, dummy login values and the sample profile, so Google login does not work there.
-- Run `JobHuntAgentAppApplication` with the repository root as working directory. It reads `private/settings.yaml`; environment variables such as `JOBHUNT_SERVER_PORT` override it.
+- Run `JobHuntAgentAppApplication` with the repository root as working directory. It reads `private/config`; environment variables such as `JOBHUNT_SERVER_PORT` override it.
 
 Pass `-Duser.timezone=UTC` as a JVM option for both (see below).
 

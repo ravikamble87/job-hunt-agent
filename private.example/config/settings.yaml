@@ -1,0 +1,143 @@
+# All settings of the app, with their defaults and invented values. Copy the whole folder
+# private.example to private and change what you need; private is never committed.
+# Every key below may be left out, except the ones marked REQUIRED: the value shown is the default.
+# The app checks everything when it starts and lists all problems. Changes need a restart.
+#
+# An environment variable overrides a setting: dots become underscores, all in capitals.
+# Example: jobhunt.apply.totalDailyCap is JOBHUNT_APPLY_TOTALDAILYCAP.
+jobhunt:
+  # REQUIRED. The address used in job applications, and the only Google account that may open the app
+  # (login.allowedEmail in secrets.yaml can name another one).
+  applicationEmail: you@example.com
+
+  server:
+    # The app listens on this computer only. Another port needs its own Google redirect address.
+    port: 8080
+
+  run:
+    # Start today's run when you log on to Windows. Needs scripts\install-windows.ps1.
+    autoStartAtLogon: true
+    # The whole run ends after this many minutes, whatever is still open.
+    totalTimeBudgetMinutes: 60
+    # Portals that are worked on at the same time. On one portal it is always one page at a time.
+    maxParallelPortals: 4
+
+  phases:
+    # Minutes per phase. A phase that runs out of time stops cleanly and keeps what it found.
+    timeBudgetMinutes: {phase1: 30, phase2: 15, phase3: 15, phase5: 5}
+
+  apply:
+    # APPROVE_FIRST: nothing is applied to before you approve it.
+    # DURING_SWEEP: the app applies at once to every job with at least minMatchScore points.
+    mode: APPROVE_FIRST
+    # 1 to 10. Only jobs with this score or more are kept as good jobs.
+    minMatchScore: 8
+    # Applications per day and portal. dailyCap in portals.yaml can set another number for one portal.
+    perPortalDailyCap: 10
+    # All portals together; 0 means no limit in total.
+    totalDailyCap: 100
+    # A search on one portal ends when it has found this many good jobs.
+    maxJobsPerPortalPerRun: 10
+
+  linkedin:
+    # What the search for hiring posts looks for.
+    postQuery: '("Java Developer" OR "Senior Java Developer" OR "Java Backend" OR "Java Tech Lead" OR "Java Architect") AND ("hiring" OR "opening" OR "looking for" OR "opportunity")'
+    postsPastHours: 24
+    postsToScan: 30
+    # For this many of the best posts a message is drafted. Nothing is sent without your approval.
+    draftsForTopN: 5
+    connectionNoteMaxChars: 250
+    # Per day; 0 turns the action off.
+    dailyInvites: 5
+    dailyMessages: 5
+    # The pause between two pages is random between these two.
+    minDelaySeconds: 45
+    maxDelaySeconds: 120
+    # Companies looked up on LinkedIn in one run.
+    maxCompaniesPerRun: 5
+
+  relevance:
+    stack: [Java, Spring Boot, Microservices, AWS, Cloud, Distributed systems]
+    locations: [Remote India, Remote Global, Pune, Bengaluru, Hyderabad]
+    # REMOTE, HYBRID, ONSITE
+    workModes: [REMOTE, HYBRID, ONSITE]
+
+  outreach:
+    maxEmailsPerDay: 5
+    # An action without a reply is closed and archived after this many days.
+    closeAfterNoReplyDays: 21
+    # Messages go out only between these times (India) on these days.
+    sendFrom: "09:30"
+    sendUntil: "18:00"
+    sendDays: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY]
+    # Approved messages are sent by themselves within the send window. false: only with the button.
+    sendAutomatically: true
+
+  # How a job gets its score from 0 to 10. The points have to add up to 10.
+  scoring:
+    # Your years of experience. Jobs that ask for much more or much less lose points.
+    experienceYears: 15
+    # Only scores in this range are checked by a model, which may change them by 2 at most.
+    borderlineFrom: 6
+    borderlineTo: 8
+    # A criterion gives its points if one of its words is found. With pointsPerWord it gives that
+    # much for each word, up to its points. titleOnly: looks only at the job title. required:
+    # without any of these words a job gets 3 at most. Other spellings come from keyword-bank.yaml.
+    criteria:
+      - {name: level, points: 3, titleOnly: true, words: [Lead, Principal, Architect, Staff, Manager, Senior]}
+      - {name: core skills, points: 3, pointsPerWord: 1, required: true, words: [Java, Spring, Spring Boot, Microservices]}
+      - {name: platform, points: 2, pointsPerWord: 1, words: [Kafka, AWS, Cloud, Kubernetes, Distributed systems]}
+      - {name: domain, points: 2, words: [Capital Markets, Banking, Bank, FinTech, Payments, Trading, Product Company]}
+
+  models:
+    ollama:
+      url: http://localhost:11434
+      primaryModel: "qwen2.5:7b"
+      # Checks what the primary model and Claude wrote.
+      verifierModel: "llama3.1:8b"
+    claude:
+      # Uses the Claude Code program and your own subscription, never an API key.
+      enabled: true
+      # A name on the PATH, or a full path.
+      command: claude
+      model: sonnet
+      # After this many calls in a day (Indian time) the AI pauses until tomorrow.
+      dailyCallCap: 40
+      # One call stops when its estimated cost reaches this.
+      maxBudgetUsdPerCall: 0.5
+      timeout: 5m
+    gemini:
+      # Free tier; also needs models.gemini.apiKey in secrets.yaml. Google may use what is sent to it.
+      enabled: false
+      model: gemini-2.5-flash
+    # Normally the app picks the cheapest model that is good enough. To pin one for a kind of task
+    # (score, extract, research, draft, verify), name its provider (claude, ollama, gemini) and model:
+    # pinned:
+    #   draft: {provider: claude, model: sonnet}
+
+  cost:
+    # Paid steps stop for the rest of the month when they have cost this much.
+    monthlyLimitInr: 1000
+    # A paid service is used only after you allowed it on the Settings page.
+    paidServicesNeedApproval: true
+    # Rupees per dollar, for the estimates.
+    usdToInr: 85
+
+  # Usually nothing to change. All but privateFolder are absolute, or relative to the private folder.
+  # Use forward slashes.
+  paths:
+    privateFolder: private
+    # Your own tracker. It is only read.
+    tracker: input/trackers/Job_Search_Tracker.xlsx
+    accelerators: input/AI accelerators
+    resume: input/resume.pdf
+    candidateAnswers: input/candidate-answers.yaml
+    # The folder with profile-facts.yaml and keyword-bank.yaml.
+    profile: input
+    output: output
+    agentWork: agent-work
+    # The app's own Chrome profile. It holds your sign-ins: never copy or share it.
+    browserProfile: browser-profile
+    # Optional: a folder with <portal>/shortlisted-jobs.csv, written by other tools. Jobs with the
+    # status "applied" there are never applied to again.
+    # appliedLists: applied-lists

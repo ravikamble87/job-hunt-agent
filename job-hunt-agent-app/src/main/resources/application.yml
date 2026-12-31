@@ -1,15 +1,18 @@
-# How the app works inside. What a user configures is in private/settings.yaml, imported here
-# and explained in config-samples/settings.example.yaml.
+# How the app works inside. What a user configures is in private/config, imported here and
+# explained in private.example/config.
 spring:
   application:
     name: job-hunt-agent-app
 
   config:
-    import: "file:${JOBHUNT_SETTINGS_FILE:private/settings.yaml}"
+    import:
+      - "file:${JOBHUNT_CONFIG_DIR:private/config}/settings.yaml"
+      - "file:${JOBHUNT_CONFIG_DIR:private/config}/portals.yaml"
+      - "file:${JOBHUNT_CONFIG_DIR:private/config}/secrets.yaml"
 
   datasource:
-    url: ${jobhunt.database.url}
-    username: ${jobhunt.database.username}
+    url: ${jobhunt.database.url:jdbc:postgresql://localhost:5432/jobhuntagent}
+    username: ${jobhunt.database.username:jobhunt}
     password: ${jobhunt.database.password}
 
   flyway:
@@ -22,13 +25,13 @@ spring:
       client:
         registration:
           google:
-            client-id: ${jobhunt.login.google-client-id}
-            client-secret: ${jobhunt.login.google-client-secret}
+            client-id: ${jobhunt.login.googleClientId}
+            client-secret: ${jobhunt.login.googleClientSecret}
 
   # The model is chosen per call; embeddings are not used yet.
   ai:
     ollama:
-      base-url: ${jobhunt.llm.ollama.base-url:http://localhost:11434}
+      base-url: ${jobhunt.models.ollama.url:http://localhost:11434}
     model:
       embedding: none
     retry:

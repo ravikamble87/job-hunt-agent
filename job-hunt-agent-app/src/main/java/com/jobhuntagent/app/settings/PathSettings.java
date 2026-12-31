@@ -11,16 +11,30 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * paths are absolute or relative to that folder. Use the methods, which resolve them.
  */
 public record PathSettings(@DefaultValue("private") @NotBlank String privateFolder,
-		@DefaultValue("trackers/tracker.xlsx") @NotBlank String tracker,
-		@DefaultValue("accelerators") @NotBlank String accelerators,
-		@DefaultValue("resume/resume.pdf") @NotBlank String resume,
-		@DefaultValue("candidate-answers.yaml") @NotBlank String candidateAnswers,
-		@DefaultValue(".") @NotBlank String profile, @DefaultValue("output") @NotBlank String output,
+		@DefaultValue("input/trackers/Job_Search_Tracker.xlsx") @NotBlank String tracker,
+		@DefaultValue("input/AI accelerators") @NotBlank String accelerators,
+		@DefaultValue("input/resume.pdf") @NotBlank String resume,
+		@DefaultValue("input/candidate-answers.yaml") @NotBlank String candidateAnswers,
+		@DefaultValue("input") @NotBlank String profile, @DefaultValue("output") @NotBlank String output,
 		@DefaultValue("agent-work") @NotBlank String agentWork,
-		@DefaultValue("chrome-profile") @NotBlank String chromeProfile, String appliedLists) {
+		@DefaultValue("browser-profile") @NotBlank String browserProfile, String appliedLists) {
 
 	public Path trackerFile() {
 		return resolve(tracker);
+	}
+
+	public Path resumeFile() {
+		return resolve(resume);
+	}
+
+	/** The folder with the prompts called AI Accelerators. */
+	public Path acceleratorsFolder() {
+		return resolve(accelerators);
+	}
+
+	/** Settings and tokens. Not configurable, because the app reads its settings from here. */
+	public Path configFolder() {
+		return resolve("config");
 	}
 
 	public Path candidateAnswersFile() {
@@ -43,8 +57,8 @@ public record PathSettings(@DefaultValue("private") @NotBlank String privateFold
 	}
 
 	/** The profile of the browser that visits the portals. Holds sign-ins, so it is as secret as a password. */
-	public Path chromeProfileFolder() {
-		return resolve(chromeProfile);
+	public Path browserProfileFolder() {
+		return resolve(browserProfile);
 	}
 
 	/** Lists of applications that other tasks made, one folder per portal. Null if there are none. */

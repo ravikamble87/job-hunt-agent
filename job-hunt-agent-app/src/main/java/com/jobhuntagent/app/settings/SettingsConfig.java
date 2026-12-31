@@ -22,12 +22,32 @@ public class SettingsConfig {
 
 	@Bean
 	LlmSettings llmSettings(JobHuntSettings settings) {
-		return settings.llm();
+		return settings.models();
 	}
 
 	@Bean
 	ScoringSettings scoringSettings(JobHuntSettings settings) {
 		return settings.scoring();
+	}
+
+	@Bean
+	CostSettings costSettings(JobHuntSettings settings) {
+		return settings.cost();
+	}
+
+	@Bean
+	LinkedInSettings linkedInSettings(JobHuntSettings settings) {
+		return settings.linkedin();
+	}
+
+	@Bean
+	RelevanceSettings relevanceSettings(JobHuntSettings settings) {
+		return settings.relevance();
+	}
+
+	@Bean
+	OutreachSettings outreachSettings(JobHuntSettings settings) {
+		return settings.outreach();
 	}
 
 	/** Static, because it has to exist before any other bean. */

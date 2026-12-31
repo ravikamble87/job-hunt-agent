@@ -97,7 +97,7 @@ class GeminiGateway implements LlmGateway {
 		}
 		// A wrong key is a 400 with this reason, not a 401.
 		if (status == 401 || status == 403 || ex.getResponseBodyAsString().contains("API_KEY_INVALID")) {
-			return new LlmException(LlmOutcome.SIGNED_OUT, "Gemini does not accept the key in private/settings.yaml.");
+			return new LlmException(LlmOutcome.SIGNED_OUT, "Gemini does not accept the key in private/config/secrets.yaml.");
 		}
 		return new LlmException(LlmOutcome.FAILED, "Gemini could not answer (error " + status + ").");
 	}

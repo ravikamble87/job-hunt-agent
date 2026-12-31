@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 /** Each invalid case is a copy of the sample files with one change. */
 class ProfileLoaderTest {
 
-	private static final Path SAMPLES = Path.of("../config-samples");
+	private static final Path SAMPLES = Path.of("../private.example/input");
 
 	private static final ValidatorFactory VALIDATOR_FACTORY = Validation.buildDefaultValidatorFactory();
 

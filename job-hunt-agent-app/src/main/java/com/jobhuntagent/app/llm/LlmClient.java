@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.run.StepContext;
+import com.jobhuntagent.app.settings.CostSettings;
 import com.jobhuntagent.app.settings.LlmSettings;
 import com.jobhuntagent.domain.LlmOutcome;
 import com.jobhuntagent.domain.LlmProvider;
@@ -41,12 +42,16 @@ public class LlmClient {
 
 	private final LlmSettings settings;
 
+	private final CostSettings cost;
+
 	private final Clock clock;
 
 	private record Pause(Instant until, LlmException reason) {
 	}
 
-	LlmClient(List<LlmGateway> gateways, LlmLedger ledger, LlmSettings settings, Clock clock) {
+	LlmClient(List<LlmGateway> gateways, LlmLedger ledger, LlmSettings settings, CostSettings cost,
+			Clock clock) {
+		this.cost = cost;
 		gateways.forEach(gateway -> this.gateways.put(gateway.provider(), gateway));
 		this.ledger = ledger;
 		this.settings = settings;
@@ -66,7 +71,7 @@ public class LlmClient {
 		String name = provider.name().toLowerCase() + ":" + choice.model();
 		LlmGateway gateway = gateways.get(provider);
 		if (gateway == null || !gateway.configured()) {
-			throw new LlmException(LlmOutcome.FAILED, name + " is not set up in private/settings.yaml.");
+			throw new LlmException(LlmOutcome.FAILED, name + " is not set up in private/config/settings.yaml.");
 		}
 		Pause pause = pauses.get(provider);
 		if (pause != null && clock.instant().isBefore(pause.until())) {
@@ -83,7 +88,7 @@ public class LlmClient {
 		try {
 			LlmReply reply = gateway.call(choice.model(), request);
 			Duration duration = since(startedAt);
-			BigDecimal costInr = reply.costUsd().multiply(settings.usdToInr()).setScale(6, RoundingMode.HALF_UP);
+			BigDecimal costInr = reply.costUsd().multiply(cost.usdToInr()).setScale(6, RoundingMode.HALF_UP);
 			ledger.finish(call.getAsLong(), LlmOutcome.SUCCEEDED, reply.inputTokens(), reply.outputTokens(), costInr,
 					duration);
 			pauses.remove(provider);
@@ -117,10 +122,10 @@ public class LlmClient {
 	 * To be replaced by the model router, which learns from the results.
 	 */
 	private LlmSettings.Model choose(LlmTask task) {
-		return settings.models().pinned(task).orElseGet(() -> switch (task) {
-			case SCORE, EXTRACT -> new LlmSettings.Model(LlmProvider.OLLAMA, settings.ollama().model());
-			case RESEARCH, DRAFT -> new LlmSettings.Model(LlmProvider.CLAUDE, "sonnet");
-			case JUDGE -> new LlmSettings.Model(LlmProvider.CLAUDE, "haiku");
+		return settings.pinned().forTask(task).orElseGet(() -> switch (task) {
+			case SCORE, EXTRACT -> new LlmSettings.Model(LlmProvider.OLLAMA, settings.ollama().primaryModel());
+			case RESEARCH, DRAFT -> new LlmSettings.Model(LlmProvider.CLAUDE, settings.claude().model());
+			case VERIFY -> new LlmSettings.Model(LlmProvider.OLLAMA, settings.ollama().verifierModel());
 		});
 	}
 

@@ -1,10 +1,18 @@
-# Settings and profile files
+# The private folder
 
-`settings.example.yaml` is the template for `private/settings.yaml`, the one file that configures the app. It explains every setting.
+Copy this whole folder to `private` in the root of the repository and put your own values in. **`private` is never committed:** Git ignores it, and the pre-commit hook blocks it.
 
-At startup the app also reads the two profile files described below, from the folder in `jobhunt.paths.profile`. The files here are samples with invented data. **Keep your real files in `private/`, which Git ignores.**
+| Folder | What is in it |
+| --- | --- |
+| `config` | `settings.yaml` (all settings, each explained), `portals.yaml` (job portals), `secrets.yaml` (passwords, tokens, keys) |
+| `input` | your resume, `candidate-answers.yaml`, `profile-facts.yaml`, `keyword-bank.yaml` |
+| `input/AI accelerators` | the prompt files; the app uses `AI Accelerator 0 - For Job Tracker.txt` |
+| `input/trackers` | your Excel tracker; the app only reads it |
+| `output` | the daily Excel exports |
+| `browser-profile` | the app's own Chrome profile with your sign-ins |
+| `agent-work` | an empty folder in which the AI runs |
 
-If a file is missing or invalid, the app does not start and lists the problems. Changes take effect after a restart.
+If a file is missing or invalid, the app does not start and lists the problems. Changes take effect after a restart. Everything in this example folder is invented.
 
 ## `profile-facts.yaml`
 

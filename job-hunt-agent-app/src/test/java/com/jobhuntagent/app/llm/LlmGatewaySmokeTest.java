@@ -43,7 +43,7 @@ class LlmGatewaySmokeTest {
 		assumeTrue(claudeIsSignedIn(), "Claude is not installed or not signed in");
 
 		assertAnswers(new ClaudeCliGateway(List.of("claude"),
-				new LlmSettings.Claude("claude", 1, new BigDecimal("0.10"), Duration.ofSeconds(60)), folder,
+				new LlmSettings.Claude(true, "claude", "sonnet", 1, new BigDecimal("0.10"), Duration.ofSeconds(60)), folder,
 				JSON), "haiku");
 	}
 
@@ -63,7 +63,7 @@ class LlmGatewaySmokeTest {
 		String model = System.getenv("JOBHUNT_LLM_GEMINI_MODEL");
 		assumeTrue(key != null && model != null, "No Gemini key and model in the environment");
 
-		assertAnswers(new GeminiGateway(new LlmSettings.Gemini(key, model), RestClient.create(GeminiGateway.BASE_URL),
+		assertAnswers(new GeminiGateway(new LlmSettings.Gemini(true, key, model), RestClient.create(GeminiGateway.BASE_URL),
 				JSON), model);
 	}
 

@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class CandidateAnswersLoaderTest {
 
-	static final Path SAMPLE = Path.of("../config-samples/candidate-answers.yaml");
+	static final Path SAMPLE = Path.of("../private.example/input/candidate-answers.yaml");
 
 	@TempDir
 	private Path folder;

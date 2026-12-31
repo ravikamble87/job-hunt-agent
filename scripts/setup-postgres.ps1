@@ -5,7 +5,7 @@ Prepares the local PostgreSQL for the app: one user and two databases.
 .DESCRIPTION
 Uses the PostgreSQL that is already installed, and installs one only if there is none.
 Creates the user jobhunt and the databases jobhuntagent and jobhuntagent_test, and writes
-the connection into private\settings.yaml. Safe to run again: what exists is kept.
+the connection into private\config\secrets.yaml. Safe to run again: what exists is kept.
 Passwords are typed in here and are never shown, logged or passed as program arguments.
 
 .EXAMPLE
@@ -17,8 +17,8 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$settingsFile = Join-Path $root 'private\settings.yaml'
-$exampleFile = Join-Path $root 'config-samples\settings.example.yaml'
+$settingsFile = Join-Path $root 'private\config\secrets.yaml'
+$exampleFolder = Join-Path $root 'private.example'
 $port = 5432
 $appUser = 'jobhunt'
 $databases = 'jobhuntagent', 'jobhuntagent_test'
@@ -166,7 +166,7 @@ function Set-DatabaseSettings([string] $File, [hashtable] $Values) {
         if ($line -match '^  \S' -and $line -notmatch '^  #') {
             $inside = $line -match '^  database:'
         }
-        if ($inside -and $line -match '^    ([a-z-]+):' -and $Values.ContainsKey($Matches[1])) {
+        if ($inside -and $line -match '^    ([A-Za-z]+):' -and $Values.ContainsKey($Matches[1])) {
             $name = $Matches[1]
             $written += $name
             "    ${name}: " + $Values[$name]
@@ -177,7 +177,7 @@ function Set-DatabaseSettings([string] $File, [hashtable] $Values) {
     }
     $missing = @($Values.Keys | Where-Object { $written -notcontains $_ })
     if ($missing) {
-        throw "These settings were not found under 'database:' in ${File}: $($missing -join ', '). Compare it with config-samples\settings.example.yaml."
+        throw "These settings were not found under 'database:' in ${File}: $($missing -join ', '). Compare it with private.example\config\secrets.yaml."
     }
     [IO.File]::WriteAllText($File, ($lines -join $newline), (New-Object Text.UTF8Encoding $false))
 }
@@ -258,9 +258,15 @@ try {
     Write-Host "Using existing PostgreSQL $(("$version" -split '[. ]')[0])."
 
     if (-not (Test-Path -LiteralPath $settingsFile)) {
-        [void] (New-Item -ItemType Directory -Force -Path (Split-Path -Parent $settingsFile))
-        Copy-Item -LiteralPath $exampleFile -Destination $settingsFile
-        Write-Host 'Created private\settings.yaml from the example.'
+        # Only what is missing, so that nothing of the user is ever replaced.
+        foreach ($item in Get-ChildItem -LiteralPath $exampleFolder -Recurse -File) {
+            $target = Join-Path (Join-Path $root 'private') $item.FullName.Substring($exampleFolder.Length + 1)
+            if (-not (Test-Path -LiteralPath $target)) {
+                [void] (New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target))
+                Copy-Item -LiteralPath $item.FullName -Destination $target
+            }
+        }
+        Write-Host 'Created the folder private from private.example.'
     }
 
     # On a repeated run the stored password usually still works; then there is nothing to ask.
@@ -277,7 +283,7 @@ try {
     $values = @{
         'url'      = "jdbc:postgresql://localhost:$port/$($databases[0])"
         'username' = $appUser
-        'test-url' = "jdbc:postgresql://localhost:$port/$($databases[1])"
+        'testUrl' = "jdbc:postgresql://localhost:$port/$($databases[1])"
     }
     if ($appPassword) {
         $values['password'] = "'$appPassword'"
@@ -291,7 +297,7 @@ try {
         }
     }
     Write-Host ''
-    Write-Host 'Done. Both databases can be reached, and the connection is in private\settings.yaml.'
+    Write-Host 'Done. Both databases can be reached, and the connection is in private\config\secrets.yaml.'
     exit 0
 }
 catch {

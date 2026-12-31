@@ -330,7 +330,7 @@ class PortalSearchTest {
 
 	private static PortalSettings portal(String name, boolean enabled, int maxJobsRead) {
 		return new PortalSettings(name, "https://" + name + ".example.com", enabled, List.of(ApplyMethod.QUICK),
-				List.of("first", "second"), 10, 1, 2, maxJobsRead, null, null);
+				List.of("first", "second"), 10, 1, 2, maxJobsRead, null);
 	}
 
 	private static FoundJob job(String portal, String id, String title) {

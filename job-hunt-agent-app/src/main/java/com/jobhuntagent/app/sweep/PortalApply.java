@@ -156,7 +156,7 @@ class PortalApply {
 
 	private int leftToday(PortalSettings portal) {
 		LocalDate today = BusinessTime.dateOf(clock.instant());
-		int here = portal.autoLimit(settings) - caps.used(today, ApplicationClaims.counter(portal.name()));
+		int here = portal.dailyLimit(settings) - caps.used(today, ApplicationClaims.counter(portal.name()));
 		int total = (settings.totalDailyCap() == 0) ? here
 				: settings.totalDailyCap() - caps.used(today, ApplicationClaims.TOTAL);
 		return Math.max(0, Math.min(here, total));
@@ -266,7 +266,7 @@ class PortalApply {
 			case Ready ready -> {
 			}
 		}
-		return switch (claims.reserve(job.id(), portal.name(), job.fingerprint(), portal.autoLimit(settings),
+		return switch (claims.reserve(job.id(), portal.name(), job.fingerprint(), portal.dailyLimit(settings),
 				settings.totalDailyCap())) {
 			case Refused refused -> {
 				events.say("I skip \"" + job.title() + "\": " + refused.reason() + ".");

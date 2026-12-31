@@ -31,7 +31,7 @@ class GeminiGatewayContractTest extends LlmGatewayContractTest {
 
 	@Override
 	LlmGateway gateway(Situation situation) {
-		LlmGateway gemini = new GeminiGateway(new LlmSettings.Gemini("secret-key", "some-model"),
+		LlmGateway gemini = new GeminiGateway(new LlmSettings.Gemini(true, "secret-key", "some-model"),
 				RestClient.create(server.url()), JSON);
 		server.status = switch (situation) {
 			case SIGNED_OUT -> 400;
@@ -86,7 +86,7 @@ class GeminiGatewayContractTest extends LlmGatewayContractTest {
 
 	@Test
 	void isOffWithoutAKey() {
-		assertThat(new GeminiGateway(new LlmSettings.Gemini(null, null), RestClient.create(), JSON).configured())
+		assertThat(new GeminiGateway(new LlmSettings.Gemini(false, null, "some-model"), RestClient.create(), JSON).configured())
 			.isFalse();
 	}
 

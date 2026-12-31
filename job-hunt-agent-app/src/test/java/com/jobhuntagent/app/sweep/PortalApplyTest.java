@@ -288,8 +288,8 @@ class PortalApplyTest {
 		};
 		apply = new PortalApply(List.of(applier), browser, runs, postings, claims, caps, elsewhere, answers, trackerCopy,
 				List.of(new PortalSettings("alpha", "https://alpha.example.com", true, List.of(ApplyMethod.QUICK),
-						List.of("java"), 10, 1, 2, 5, limit, null)),
-				new JobHuntSettings.Apply(ApplyMode.APPROVE_FIRST, 8, 100, 1, 1), clock, (stop, length) -> stop.getCount() == 0);
+						List.of("java"), limit, 1, 2, 5, null)),
+				new JobHuntSettings.Apply(ApplyMode.APPROVE_FIRST, 8, 10, 100, 10), clock, (stop, length) -> stop.getCount() == 0);
 		return apply.start();
 	}
 

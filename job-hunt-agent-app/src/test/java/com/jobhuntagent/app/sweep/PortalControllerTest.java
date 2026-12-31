@@ -103,7 +103,7 @@ class PortalControllerTest {
 	@Test
 	void earlierDaysAndTheTimeLeft() throws Exception {
 		given(search.searchable()).willReturn(List.of(new PortalSettings("alpha", "https://alpha.example.com", true,
-				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null, null)));
+				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null)));
 		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new PortalRun(3, "alpha", PortalRunPurpose.SEARCH, PortalRunStatus.RUNNING, null, 30, 30,
 				4, 10, "Reading.", null, MIDNIGHT, null)));
 

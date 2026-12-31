@@ -2,6 +2,7 @@ package com.jobhuntagent.app.settings;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.springframework.boot.context.properties.ConfigurationPropertiesBindException;
 import org.springframework.boot.context.properties.bind.BindException;
@@ -27,7 +28,7 @@ class InvalidSettingsFailureAnalyzer extends AbstractFailureAnalyzer<Configurati
 			return null;
 		}
 		return new FailureAnalysis("The settings cannot be used:\n- " + String.join("\n- ", problems(cause)),
-				"Fix them in private/settings.yaml. config-samples/settings.example.yaml explains every setting.",
+				"Fix them in private/config. The files in private.example/config explain every setting.",
 				cause);
 	}
 
@@ -46,18 +47,18 @@ class InvalidSettingsFailureAnalyzer extends AbstractFailureAnalyzer<Configurati
 				.toList();
 		}
 		BindException unreadable = findCause(cause, BindException.class);
-		return List.of((unreadable != null) ? unreadable.getName() + " has a value of the wrong type"
+		return List.of((unreadable != null) ? camelCase(unreadable.getName().toString()) + " has a value of the wrong type"
 				: "they could not be read");
 	}
 
 	private String describe(ObjectError error) {
-		String field = (error instanceof FieldError fieldError) ? "." + kebabCase(fieldError.getField()) : "";
+		String field = (error instanceof FieldError fieldError) ? "." + fieldError.getField() : "";
 		return "jobhunt" + field + " " + error.getDefaultMessage();
 	}
 
-	/** The names as they are written in the file: "minimumScore" becomes "minimum-score". */
-	private static String kebabCase(String field) {
-		return field.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase(Locale.ROOT);
+	/** The names as they are written in the file: "minimum-score" becomes "minimumScore". */
+	private static String camelCase(String name) {
+		return Pattern.compile("-([a-z0-9])").matcher(name).replaceAll(match -> match.group(1).toUpperCase(Locale.ROOT));
 	}
 
 }

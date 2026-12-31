@@ -26,7 +26,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 
 /**
  * Runs the tests on the PostgreSQL of this machine, in the test database named in
- * private/settings.yaml. Each application context gets a schema of its own, because a
+ * private/config/secrets.yaml. Each application context gets a schema of its own, because a
  * context expects an empty database and several of them are open at the same time.
  */
 @TestConfiguration(proxyBeanMethods = false)
@@ -34,7 +34,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 class LocalTestDatabase {
 
 	/** Relative to the module folder, like the other paths of the tests. */
-	private static final Path SETTINGS = Path.of("../private/settings.yaml");
+	private static final Path SETTINGS = Path.of("../private/config/secrets.yaml");
 
 	private static final String PREFIX = "test_";
 
@@ -55,7 +55,7 @@ class LocalTestDatabase {
 		@Override
 		public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
 			return !"true".equals(System.getenv("CI")) && Files.exists(SETTINGS)
-					&& read().containsKey("jobhunt.database.test-url");
+					&& read().containsKey("jobhunt.database.testUrl");
 		}
 
 	}
@@ -74,14 +74,14 @@ class LocalTestDatabase {
 			String getPassword) implements JdbcConnectionDetails {
 
 		static Schema create(Properties settings) throws SQLException {
-			String url = settings.getProperty("jobhunt.database.test-url");
+			String url = settings.getProperty("jobhunt.database.testUrl");
 			// The app checks this too, but not here: the tests start with the example settings.
 			if (!url.matches("[^?]+_test")) {
-				throw new IllegalStateException("jobhunt.database.test-url must name a database that ends in _test");
+				throw new IllegalStateException("jobhunt.database.testUrl must name a database that ends in _test");
 			}
 			// The time in the name tells later runs whether the schema was left behind.
 			String name = PREFIX + Instant.now().getEpochSecond() + "_" + UUID.randomUUID().toString().substring(0, 8);
-			Schema schema = new Schema(url, name, settings.getProperty("jobhunt.database.username"),
+			Schema schema = new Schema(url, name, settings.getProperty("jobhunt.database.username", "jobhunt"),
 					settings.getProperty("jobhunt.database.password"));
 			try (Connection connection = schema.connect(); Statement statement = connection.createStatement()) {
 				for (String abandoned : abandonedSchemas(statement)) {

@@ -46,7 +46,7 @@ flowchart LR
     app --> files[Exports and tracker copy]
 ```
 
-Everything listens on this machine only. Secrets are in one ignored file, `private/settings.yaml`.
+Everything listens on this machine only. Secrets are in one ignored file, `private/config/secrets.yaml`.
 
 ## Stage 1: the morning sweep (planned)
 

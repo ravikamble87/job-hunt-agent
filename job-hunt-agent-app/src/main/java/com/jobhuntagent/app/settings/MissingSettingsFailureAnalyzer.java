@@ -6,15 +6,15 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 
-/** The settings file is the only one the app imports, so a missing import is always this file. */
+/** The app imports only its own settings files, so a missing import is always one of these. */
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class MissingSettingsFailureAnalyzer extends AbstractFailureAnalyzer<ConfigDataNotFoundException> {
 
 	@Override
 	protected FailureAnalysis analyze(Throwable rootFailure, ConfigDataNotFoundException cause) {
-		return new FailureAnalysis("The settings file was not found: " + cause.getReferenceDescription(),
-				"Copy config-samples/settings.example.yaml to private/settings.yaml and fill it in, and start the app "
-						+ "from the root of the repository. Another place can be set in JOBHUNT_SETTINGS_FILE.",
+		return new FailureAnalysis("A settings file was not found: " + cause.getReferenceDescription(),
+				"Copy the folder private.example to private and fill in private/config, and start the app "
+						+ "from the root of the repository. Another place can be set in JOBHUNT_CONFIG_DIR.",
 				cause);
 	}
 

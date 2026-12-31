@@ -19,6 +19,7 @@ import java.util.stream.IntStream;
 
 import com.jobhuntagent.app.TestcontainersConfiguration;
 import com.jobhuntagent.app.run.RunEvents;
+import com.jobhuntagent.app.settings.CostSettings;
 import com.jobhuntagent.app.settings.LlmSettings;
 import com.jobhuntagent.domain.LlmOutcome;
 import com.jobhuntagent.domain.LlmProvider;
@@ -106,7 +107,7 @@ class LlmClientTest {
 
 	@ParameterizedTest
 	@CsvSource({ "SCORE, ollama:qwen", "EXTRACT, ollama:qwen", "RESEARCH, claude:sonnet", "DRAFT, claude:sonnet",
-			"JUDGE, claude:haiku" })
+			"VERIFY, ollama:llama" })
 	void eachTaskHasItsModel(LlmTask task, String model) throws Exception {
 		client(40).ask(runId, null, recorder(), LlmRequest.text(task, "Hi"));
 
@@ -212,10 +213,10 @@ class LlmClientTest {
 	}
 
 	private LlmClient client(int dailyCap) {
-		LlmSettings settings = new LlmSettings(new LlmSettings.Models(null, null, null, null, null),
-				new LlmSettings.Claude("unused", dailyCap, BigDecimal.ONE, Duration.ofSeconds(1)),
-				new LlmSettings.Ollama("http://unused", "qwen"), new LlmSettings.Gemini(null, null),
-				new BigDecimal("85"));
+		LlmSettings settings = new LlmSettings(new LlmSettings.Pinned(null, null, null, null, null),
+				new LlmSettings.Claude(true, "unused", "sonnet", dailyCap, BigDecimal.ONE, Duration.ofSeconds(1)),
+				new LlmSettings.Ollama("http://unused", "qwen", "llama"), new LlmSettings.Gemini(false, null, "gemini"));
+		CostSettings cost = new CostSettings(new BigDecimal("1000"), true, new BigDecimal("85"));
 		Clock clock = new Clock() {
 
 			@Override
@@ -235,7 +236,7 @@ class LlmClientTest {
 
 		};
 		return new LlmClient(List.of(gateway(LlmProvider.CLAUDE), gateway(LlmProvider.OLLAMA)),
-				new LlmLedger(jdbcClient, transactionManager, clock), settings, clock);
+				new LlmLedger(jdbcClient, transactionManager, clock), settings, cost, clock);
 	}
 
 	private LlmGateway gateway(LlmProvider provider) {

@@ -10,7 +10,7 @@ class InvalidProfileFailureAnalyzer extends AbstractFailureAnalyzer<InvalidProfi
 	protected FailureAnalysis analyze(Throwable rootFailure, InvalidProfileException cause) {
 		return new FailureAnalysis(cause.getMessage(),
 				"Fix the problems listed above. The folder of the files is jobhunt.paths.profile in "
-						+ "private/settings.yaml. The format is described in config-samples/README.md.",
+						+ "private/config/settings.yaml. The format is described in private.example/README.md.",
 				cause);
 	}
 

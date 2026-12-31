@@ -1,0 +1,27 @@
+# One entry per job portal. A new entry is one more agent; no code has to change. Portals without
+# page knowledge of their own are read in a general way, which may need tuning (docs/portals.md).
+#
+# Optional keys with their defaults:
+#   enabled: true
+#   applyMethods: [QUICK]     BULK, QUICK, EASY_APPLY or ONE_BY_ONE
+#   searchQueries: [Java Technical Lead, Java Architect]
+#   dailyCap:                 applications per day here; without it apply.perPortalDailyCap counts
+#   minDelaySeconds: 30       the pause between two pages is random between these two
+#   maxDelaySeconds: 90
+#   maxJobsRead: 15           the most job pages opened in one search, the best-looking first
+#   searchUrl:                for the general reader: the address of a search, with {query} in it
+# The app never applies on a company's own site; such jobs are left to you.
+jobhunt:
+  portals:
+    - {name: naukri, url: "https://www.naukri.com", applyMethods: [BULK, QUICK]}
+    - {name: foundit, url: "https://www.foundit.in", applyMethods: [BULK, QUICK], searchUrl: "https://www.foundit.in/srp/results?query={query}"}
+    - {name: indeed, url: "https://in.indeed.com", applyMethods: [EASY_APPLY], searchUrl: "https://in.indeed.com/jobs?q={query}&sort=date"}
+    - {name: hirist, url: "https://www.hirist.tech", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.hirist.tech/search/{query}"}
+    - {name: cutshort, url: "https://cutshort.io", applyMethods: [QUICK], searchUrl: "https://cutshort.io/jobs?search={query}"}
+    - {name: instahyre, url: "https://www.instahyre.com", applyMethods: [QUICK], searchUrl: "https://www.instahyre.com/search-jobs/?search={query}"}
+    - {name: wellfound, url: "https://wellfound.com", applyMethods: [QUICK], searchUrl: "https://wellfound.com/jobs?q={query}"}
+    - {name: weekday, url: "https://www.weekday.works", applyMethods: [QUICK], searchUrl: "https://jobs.weekday.works/?q={query}"}
+    - {name: iimjobs, url: "https://www.iimjobs.com", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.iimjobs.com/search/{query}"}
+    # LinkedIn is visited only by the LinkedIn agents. LinkedIn forbids automation and may restrict
+    # your account; set enabled to false if you do not accept that.
+    - {name: linkedin, url: "https://www.linkedin.com", applyMethods: [EASY_APPLY]}
