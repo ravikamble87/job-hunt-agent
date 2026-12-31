@@ -12,17 +12,17 @@
 - Morning sweep, step 4a, new pages, ticks and a faster search: [dev log](dev-log/2026-12-30-phase-2-today-page.md)
 - Morning sweep, step 4b, applying on Naukri: [dev log](dev-log/2026-12-30-phase-2-applying.md)
 - Morning sweep, step 5, export and tracker copy: [dev log](dev-log/2026-12-31-phase-2-export-and-tracker-copy.md)
+- The complete build, all five phases, dashboard and Windows program: [dev log](dev-log/2026-12-31-phase-2-complete-build.md), [final report](final-report.md)
 
 ## Next
 
-1. Finding the right person to write to, for Naukri jobs first.
-2. The other portals, one by one, LinkedIn last.
-3. Email drafts.
+1. The first live runs, one portal at a time: see "needs live tuning" in [portals.md](portals.md).
+2. The questions in the chat of Naukri.
 
 ## Agreed decisions
 
-- **Every step tells its story** with short, simple sentences through `StepContext`; technical data goes into the details.
-- **Only the gateway talks to a model**, and it takes the `StepContext` as a parameter.
+- **Every step tells its story** with short, simple sentences through `Progress` and `RunEvents`; technical data goes into the details.
+- **Only the gateway talks to a model**, and every call is stored.
 - **The viewer pages lead to the Google login and back.** API calls still get a 401.
 - **Screenshots only from practice runs**, because the repository is public.
 

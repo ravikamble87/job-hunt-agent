@@ -61,3 +61,9 @@
 - **Issue:** arguments in the jpackage configuration are dropped as soon as a shortcut passes its own (`--logon`). **Fix:** the profile is a Java option, not an argument.
 - Tried on the laptop with invented settings: build, install into a test folder, start with `--logon` (ready after 22 seconds), uninstall. The icon and its menu were not clicked.
 - WiX is not installed, so there is no `.exe` installer.
+
+## M8: two whole days, and the documents
+
+- `FullDayTest` starts the whole app with two invented portals, an invented LinkedIn, models, mailbox and time. It is the only test in which all phases work on the same data.
+- **Issue:** settings given by the test were mixed with the list of portals in the file. **Cause:** Spring merges lists from two sources entry by entry for unknown keys. **Fix:** the test writes a complete private folder, like a user has.
+- README, architecture with a diagram of the day, ADRs 0012 to 0014, and the [final report](../final-report.md).

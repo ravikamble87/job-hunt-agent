@@ -1,7 +1,7 @@
 # ADR 0009: The user approves, then the agent acts, within caps
 
 **Status:** Accepted; supersedes [ADR 0004](0004-propose-only.md) and the read-only rule for LinkedIn in [ADR 0005](0005-hybrid-browser-automation.md)
-**Date:** 2026-12-30 (decision made; nothing is built yet)
+**Date:** 2026-12-30 (built on 2026-12-31; the automatic mode is called `DURING_SWEEP`, and [ADR 0013](0013-approve-all.md) allows approving several messages at once)
 
 ## Context
 

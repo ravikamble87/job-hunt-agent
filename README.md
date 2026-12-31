@@ -2,25 +2,25 @@
 
 [![build](https://github.com/ravikamble87/job-hunt-agent/actions/workflows/build.yaml/badge.svg)](https://github.com/ravikamble87/job-hunt-agent/actions/workflows/build.yaml)
 
-An agentic AI job-search assistant built on **Java 21, Spring Boot 4 and Spring AI 2**. It runs a daily routine: it checks email and calendar for the status of every application, finds new openings and hiring signals at target companies, researches each company and its likely hiring manager, and proposes the next actions on a dashboard.
+An AI job-search assistant for Windows, built on **Java 21, Spring Boot 4 and Spring AI 2**. Once a day it refreshes the profile on job portals, finds and scores jobs, reads hiring posts, researches companies and writes drafts to the right people. The results wait on a simple dashboard.
 
-**You approve, then it acts, within daily caps.** By default the agent applies only to jobs you have ticked, and no message goes to a person until you have approved its text. ([Why](docs/adr/0009-approve-then-act.md); applying and sending are not built yet.)
+**You approve, then it acts, within daily limits.** By default nothing is applied to and nothing is sent before you say yes. ([Why](docs/adr/0009-approve-then-act.md))
 
-> Status: **Phase 2 started.** The app imports target companies, loads the candidate profile, and runs, limits and resumes the daily run behind a Google login. The run can be watched live. Its eight steps are still placeholders with invented data: the AI features below come next. See the [build journal](docs/dev-log/).
+> Status: **everything in the plan is built and tested with invented websites.** Search and applying on Naukri were also seen working live. The other portals, LinkedIn and Gmail [need live tuning](docs/portals.md). See the [final report](docs/final-report.md).
 
-## What it will do
+## What it does
 
-The target and what exists of it: [architecture](docs/architecture.md).
+- **Job portals:** one agent per portal, several at once. The same job on two portals is one application.
+- **LinkedIn:** hiring posts, jobs and people at target companies; one slow visitor that stops at the first warning.
+- **Drafts:** connection notes, messages and e-mails that use only your own facts.
+- **Contacts & Actions:** edit, approve or reject each one, or approve all that you see.
+- **Checks:** rules and a second model check the work of every agent.
+- **Cost control:** free models first, a ledger of every call, and a hard monthly limit.
+- **Daily Excel file** in the form of your own tracker, which is never changed.
 
-- **Morning sweep** of job portals: search, score, apply to approved jobs, and list the ones to apply to by hand.
-- **Finding the right people** for the best jobs, with email drafts that you send.
-- **Daily run** once a day (run lock), in FULL or ACTIVE-ONLY mode. Started with one command; automatic starts come later.
-- **Status tracking** from Gmail and Calendar: interviews, assessments, rejections, follow-ups due.
-- **Signal discovery** from company careers pages before roles reach job portals.
-- **Deep research** on new companies and likely hiring managers, with RAG over the candidate's own resume and past research.
-- **Action items** with drafts and a status per item: Proposed, Approved, Sent, Done, Postponed, Skipped, Overtaken, Stale.
-- **Guardrails:** typed structured output, fact validators that block invented skills or experience, defences against prompt injection from scraped job descriptions, an LLM judge.
-- **Cost control:** one LLM gateway with a token-level cost ledger, budget alerts and a hard stop.
+LinkedIn and some portals forbid automation and may restrict your account. Each one can be switched off in `portals.yaml`.
+
+How it works, with a diagram of the day: [architecture](docs/architecture.md).
 
 ## Tech stack
 
@@ -30,10 +30,11 @@ The target and what exists of it: [architecture](docs/architecture.md).
 | Data | PostgreSQL 15, Flyway migrations, Spring Data JDBC |
 | AI models | Claude through the Claude Code program and a subscription, Ollama (`qwen2.5:7b`) through Spring AI, optionally Gemini; no API key needed |
 | Security | Spring Security: Google login (OpenID Connect) for one account, token for the run trigger |
-| Testing | JUnit 5, Testcontainers |
+| Desktop | jpackage, system tray, Edge app window |
+| Browser and files | Playwright with the installed Chrome, Apache POI |
+| Testing | JUnit 5, Testcontainers, contract tests per interface, pages tested in a real Chrome |
 | Containers | Multi-stage Dockerfile, layered Spring Boot jar, non-root JRE runtime |
 | CI | GitHub Actions: Maven verify, then Docker image build |
-| Planned | Redis, Kafka, Resilience4j, OpenTelemetry + Grafana, AWS (EKS, RDS, S3, Bedrock), Helm, Argo CD, Terraform |
 
 ## Project structure
 
@@ -44,8 +45,8 @@ job-hunt-agent/
 ├─ job-hunt-agent-app/         Spring Boot application and Dockerfile
 ├─ private.example/            example of the private folder: settings, profile files
 ├─ deploy/                     optional Docker Compose stack
-├─ scripts/                    database setup, daily run and Git hooks
-├─ docs/architecture.md        the target architecture, and what of it is built
+├─ scripts/                    setup, sign-in, Windows program, daily run and Git hooks
+├─ docs/architecture.md        how the parts work together
 ├─ docs/adr/                   architecture decision records: what was chosen and why
 ├─ docs/dev-log/               build journal: what was built, what broke, how it was fixed
 └─ .github/workflows/          CI pipeline
@@ -53,7 +54,7 @@ job-hunt-agent/
 
 ## Run locally
 
-**Prerequisites:** JDK 21 and PostgreSQL 15 on Windows, and optionally Ollama for local models. Docker is not needed to run the app; the tests use it only where no local test database is set up.
+**Prerequisites:** Windows, JDK 21, PostgreSQL 15 and Google Chrome. Docker is not needed to run the app; the tests use it only where no local test database is set up.
 
 ```bash
 git clone https://github.com/ravikamble87/job-hunt-agent.git
@@ -85,37 +86,53 @@ docker build -f job-hunt-agent-app/Dockerfile -t job-hunt-agent-app:dev .
    powershell -ExecutionPolicy Bypass -File .\scripts\setup-postgres.ps1
    ```
 
-4. Sign in once to Google, LinkedIn and the job portals, in the app's own Chrome profile. The app never sees a password:
+4. In the [Google Cloud console](https://console.cloud.google.com), create an OAuth client of the type "Web application" and put its id and secret into `private/config/secrets.yaml`. Add both redirect addresses:
+
+   ```text
+   http://localhost:8080/login/oauth2/code/google
+   http://localhost:8080/api/gmail/callback
+   ```
+
+   Turn on the **Gmail API** there as well, and add the scopes `gmail.send` and `gmail.readonly`. While the consent screen is in "Testing", Google ends the Gmail permission after 7 days; choose "Publish app" to avoid that.
+
+5. Get the free local models from [Ollama](https://ollama.com). The second one checks the work of the first:
+
+   ```powershell
+   ollama pull qwen2.5:7b
+   ollama pull llama3.1:8b
+   ```
+
+   For Claude, install [Claude Code](https://claude.com/claude-code) and sign in once. The app uses your plan, not an API key.
+
+6. Sign in once to Google, LinkedIn and the job portals, in the app's own Chrome profile. The app never sees a password:
 
    ```powershell
    .\scripts\sign-in.ps1
    ```
 
-### Start the app and the daily run
+### Install it on Windows
 
-1. Start today's run:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1     # install or update
+powershell -ExecutionPolicy Bypass -File .\scripts\uninstall-windows.ps1   # remove; private and the database stay
+```
 
-   ```powershell
-   .\scripts\run-daily.ps1         # starts the app and today's run
-   .\scripts\run-daily.ps1 -Stop   # stops the app, e.g. after changing a setting
-   ```
+The app then starts at every logon, with an icon next to the clock, and runs once a day. `run.autoStartAtLogon: false` in the settings turns the automatic run off. Then open the dashboard, sign in, and choose "Connect Gmail" and "Import my companies" on the Settings page.
 
-   Run it again to finish a run that has gaps. The script opens the dashboard in the browser; `-NoBrowser` prevents that.
+An installer (`.exe`) is built only if [WiX](https://wixtoolset.org) is installed. The program does not need it.
 
-2. Open <http://localhost:8080>, sign in, and import the tracker from the page "Tools". "Check the tracker import" shows what would change without storing anything.
+### Start it without installing
 
-The `Dockerfile` and `deploy/docker-compose.yaml` are optional and not part of the daily run.
+```powershell
+.\scripts\run-daily.ps1         # builds and starts the app and today's run
+.\scripts\run-daily.ps1 -Stop   # stops the app, e.g. after changing a setting
+```
 
-## Roadmap
+Run it again to go on with a run that has gaps. The `Dockerfile` and `deploy/docker-compose.yaml` are optional.
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 0 | Multi-module build, container image, CI | Done |
-| 0 | Docker Compose stack, database schema, daily run lock | Done |
-| 1 | Tracker import, candidate profile and keyword bank, run lifecycle with resume, run command, read endpoints, Google login | Done |
-| 2–3 | Daily brief: status check, next-step drafts, structured output, fact validators, cost gateway, dashboard | Planned (Core MVP) |
-| 3 | RAG on pgvector, careers-page watcher, injection defences, token and latency metrics | Planned (Core MVP) |
-| Later | Automatic daily start on Windows, Kafka with outbox, portal profile refresh, LinkedIn research, AWS EKS with Helm and Argo CD, Terraform | Planned |
+## Not built
+
+Search over past documents (RAG), status from Google Calendar, and running in the cloud.
 
 ## Build journal
 
@@ -159,6 +176,9 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [ADR 0009](docs/adr/0009-approve-then-act.md): the user approves, then the agent acts, within caps
 - [ADR 0010](docs/adr/0010-postgresql-is-the-record.md): PostgreSQL is the record, Excel is a copy
 - [ADR 0011](docs/adr/0011-contact-data-and-email.md): contact data and emails to people
+- [ADR 0012](docs/adr/0012-independent-phases.md): five independent phases instead of eight steps
+- [ADR 0013](docs/adr/0013-approve-all.md): "Approve all", for what is on the screen
+- [ADR 0014](docs/adr/0014-windows-shell-around-a-web-app.md): a Windows shell around a web app
 
 ## Author
 
