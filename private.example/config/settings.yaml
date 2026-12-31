@@ -63,6 +63,8 @@ jobhunt:
     workModes: [REMOTE, HYBRID, ONSITE]
 
   outreach:
+    # The one line about you that every message starts from. The other facts are in private/input.
+    background: Senior Java backend engineer, 15+ years in Java, Spring Boot, microservices and cloud architecture
     maxEmailsPerDay: 5
     # An action without a reply is closed and archived after this many days.
     closeAfterNoReplyDays: 21

@@ -8,22 +8,20 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalLong;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.jobhuntagent.app.run.RunEvents;
-import com.jobhuntagent.app.run.StepContext;
 import com.jobhuntagent.app.settings.CostSettings;
 import com.jobhuntagent.app.settings.LlmSettings;
 import com.jobhuntagent.domain.LlmOutcome;
 import com.jobhuntagent.domain.LlmProvider;
-import com.jobhuntagent.domain.LlmTask;
 
 import org.springframework.stereotype.Service;
 
 /**
- * The only way to a model. Chooses it, keeps the limits, writes the ledger and shows the
- * question and the answer in the run viewer, so that no step can forget any of these.
+ * The only way to a model. Asks the router for one, keeps the limits, writes the ledger and
+ * shows the question and the answer in the journal, so that no agent can forget any of these.
  */
 @Service
 public class LlmClient {
@@ -38,6 +36,8 @@ public class LlmClient {
 
 	private final Map<LlmProvider, Pause> pauses = new ConcurrentHashMap<>();
 
+	private final ModelRouter router;
+
 	private final LlmLedger ledger;
 
 	private final LlmSettings settings;
@@ -49,8 +49,9 @@ public class LlmClient {
 	private record Pause(Instant until, LlmException reason) {
 	}
 
-	LlmClient(List<LlmGateway> gateways, LlmLedger ledger, LlmSettings settings, CostSettings cost,
+	LlmClient(List<LlmGateway> gateways, ModelRouter router, LlmLedger ledger, LlmSettings settings, CostSettings cost,
 			Clock clock) {
+		this.router = router;
 		this.cost = cost;
 		gateways.forEach(gateway -> this.gateways.put(gateway.provider(), gateway));
 		this.ledger = ledger;
@@ -58,38 +59,74 @@ public class LlmClient {
 		this.clock = clock;
 	}
 
-	/** For a step of the daily run. */
-	public String ask(StepContext context, LlmRequest request) throws LlmException, InterruptedException {
-		return ask(context.runId(), context.step().number(), context.events(), request);
+	/**
+	 * Asks the first model that can answer. If one is paused or fails, the next one gets the
+	 * question; the exception is the one of the last.
+	 */
+	public ModelAnswer ask(Caller caller, LlmRequest request) throws LlmException, InterruptedException {
+		return ask(caller, request, Set.of());
 	}
 
-	/** Both ids are null for work beside the daily run; {@code stepNo} alone for work of a run outside of its steps. */
-	public String ask(Long runId, Integer stepNo, RunEvents events, LlmRequest request)
+	/** Asks any model but {@code author}, so that none judges its own work. */
+	public ModelAnswer askAnother(Caller caller, LlmRequest request, LlmSettings.Model author)
 			throws LlmException, InterruptedException {
-		LlmSettings.Model choice = choose(request.task());
-		LlmProvider provider = choice.provider();
-		String name = provider.name().toLowerCase() + ":" + choice.model();
-		LlmGateway gateway = gateways.get(provider);
-		if (gateway == null || !gateway.configured()) {
-			throw new LlmException(LlmOutcome.FAILED, name + " is not set up in private/config/settings.yaml.");
+		return ask(caller, request, (author != null) ? Set.of(author) : Set.of());
+	}
+
+	private ModelAnswer ask(Caller caller, LlmRequest request, Set<LlmSettings.Model> excluded)
+			throws LlmException, InterruptedException {
+		LlmException last = new LlmException(LlmOutcome.FAILED,
+				"No model is set up for this. See models in private/config/settings.yaml.");
+		for (LlmSettings.Model model : router.candidates(request.task(), !request.tools().isEmpty(), excluded)) {
+			try {
+				return new ModelAnswer(ask(caller, model, request), model);
+			}
+			catch (LlmException ex) {
+				last = ex;
+			}
 		}
+		throw last;
+	}
+
+	/** The pauses that are going on, for the dashboard: the provider and the reason. */
+	public Map<LlmProvider, String> paused() {
+		Map<LlmProvider, String> reasons = new EnumMap<>(LlmProvider.class);
+		pauses.forEach((provider, pause) -> {
+			if (clock.instant().isBefore(pause.until())) {
+				reasons.put(provider, pause.reason().getMessage());
+			}
+		});
+		return reasons;
+	}
+
+	private String ask(Caller caller, LlmSettings.Model model, LlmRequest request)
+			throws LlmException, InterruptedException {
+		LlmProvider provider = model.provider();
+		RunEvents events = caller.events();
+		String name = model.label();
+		LlmGateway gateway = gateways.get(provider);
 		Pause pause = pauses.get(provider);
 		if (pause != null && clock.instant().isBefore(pause.until())) {
 			throw paused(events, name, pause.reason());
 		}
-		Integer cap = (provider == LlmProvider.CLAUDE) ? settings.claude().dailyCallCap() : null;
-		OptionalLong call = ledger.start(runId, stepNo, provider, choice.model(), request.task(), cap);
-		if (call.isEmpty()) {
-			throw paused(events, name, new LlmException(LlmOutcome.LIMIT_REACHED,
-					"Today's " + cap + " questions to Claude are used up. More tomorrow."));
+		boolean costs = provider == LlmProvider.CLAUDE || gateway.paid();
+		long call;
+		try {
+			call = ledger.start(caller, model, request, costs
+					? new LlmLedger.Limits(settings.claude().dailyCallCap(),
+							settings.claude().maxBudgetUsdPerCall().multiply(cost.usdToInr()), cost.monthlyLimitInr())
+					: null);
+		}
+		catch (LlmException ex) {
+			throw paused(events, name, ex);
 		}
 		events.prompt(name, request.prompt(), Map.of("task", request.task(), "webTools", request.tools()));
 		long startedAt = System.nanoTime();
 		try {
-			LlmReply reply = gateway.call(choice.model(), request);
+			LlmReply reply = gateway.call(model.model(), request);
 			Duration duration = since(startedAt);
 			BigDecimal costInr = reply.costUsd().multiply(cost.usdToInr()).setScale(6, RoundingMode.HALF_UP);
-			ledger.finish(call.getAsLong(), LlmOutcome.SUCCEEDED, reply.inputTokens(), reply.outputTokens(), costInr,
+			ledger.finish(call, LlmOutcome.SUCCEEDED, reply.text(), reply.inputTokens(), reply.outputTokens(), costInr,
 					duration);
 			pauses.remove(provider);
 			events.modelReply(new RunEvents.ModelReply(name, reply.text(), reply.inputTokens(), reply.outputTokens(),
@@ -97,7 +134,7 @@ public class LlmClient {
 			return reply.text();
 		}
 		catch (LlmException ex) {
-			finishFailed(call.getAsLong(), ex.outcome(), startedAt);
+			finishFailed(call, ex.outcome(), startedAt);
 			if (!ex.paused()) {
 				events.detail("The AI could not answer.", Map.of("model", name, "reason", ex.getMessage()));
 				throw ex;
@@ -107,7 +144,7 @@ public class LlmClient {
 			throw paused(events, name, ex);
 		}
 		catch (InterruptedException | RuntimeException ex) {
-			finishFailed(call.getAsLong(), LlmOutcome.FAILED, startedAt);
+			finishFailed(call, LlmOutcome.FAILED, startedAt);
 			throw ex;
 		}
 	}
@@ -117,20 +154,8 @@ public class LlmClient {
 		return new LlmException(reason.outcome(), "AI paused: " + reason.getMessage(), reason);
 	}
 
-	/**
-	 * Simple tasks stay on this machine. The judge is a different model than the ones it judges.
-	 * To be replaced by the model router, which learns from the results.
-	 */
-	private LlmSettings.Model choose(LlmTask task) {
-		return settings.pinned().forTask(task).orElseGet(() -> switch (task) {
-			case SCORE, EXTRACT -> new LlmSettings.Model(LlmProvider.OLLAMA, settings.ollama().primaryModel());
-			case RESEARCH, DRAFT -> new LlmSettings.Model(LlmProvider.CLAUDE, settings.claude().model());
-			case VERIFY -> new LlmSettings.Model(LlmProvider.OLLAMA, settings.ollama().verifierModel());
-		});
-	}
-
 	private void finishFailed(long call, LlmOutcome outcome, long startedAt) {
-		ledger.finish(call, outcome, 0, 0, BigDecimal.ZERO, since(startedAt));
+		ledger.finish(call, outcome, null, 0, 0, BigDecimal.ZERO, since(startedAt));
 	}
 
 	private static Duration since(long startedAt) {

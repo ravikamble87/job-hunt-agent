@@ -29,6 +29,10 @@ public record LlmRequest(LlmTask task, String prompt, String jsonSchema, Set<Str
 		return new LlmRequest(task, prompt, jsonSchema, Set.of());
 	}
 
+	public LlmRequest withPrompt(String other) {
+		return new LlmRequest(task, other, jsonSchema, tools);
+	}
+
 	public LlmRequest withWebAccess() {
 		return new LlmRequest(task, prompt, jsonSchema, WEB_TOOLS);
 	}

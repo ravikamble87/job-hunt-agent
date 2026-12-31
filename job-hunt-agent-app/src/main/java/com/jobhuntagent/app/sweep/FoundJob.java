@@ -11,6 +11,11 @@ import com.jobhuntagent.domain.PosterType;
 record FoundJob(String portal, String externalId, String url, String title, String company, String location,
 		String experience, String description, PosterType posterType, ApplyMethod applyMethod) {
 
+	/** How the ledger and the verdicts call it. */
+	String subject() {
+		return "job:" + portal + ":" + externalId;
+	}
+
 	JobFingerprint fingerprint() {
 		return JobFingerprint.of(company, title, location);
 	}

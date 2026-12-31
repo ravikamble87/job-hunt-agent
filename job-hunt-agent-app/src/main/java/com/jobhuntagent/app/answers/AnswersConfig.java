@@ -2,9 +2,13 @@ package com.jobhuntagent.app.answers;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.jobhuntagent.app.profile.ProfileText;
 import com.jobhuntagent.app.profile.SkillNames;
 import com.jobhuntagent.app.settings.JobHuntSettings;
+import com.jobhuntagent.app.settings.OutreachSettings;
 import com.jobhuntagent.app.settings.PathSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +32,19 @@ class AnswersConfig {
 		CandidateAnswers answers = CandidateAnswersLoader.load(file)
 			.withDefault("identity.application_email", settings.applicationEmail());
 		return new ScreeningAnswers(answers, skillNames);
+	}
+
+	@Bean
+	CandidateFacts candidateFacts(PathSettings paths, OutreachSettings outreach, ProfileText profile, SkillNames skills) {
+		Path file = paths.candidateAnswersFile();
+		CandidateAnswers answers = Files.exists(file) ? CandidateAnswersLoader.load(file) : CandidateAnswers.NONE;
+		List<String> facts = new ArrayList<>(List.of("Background: " + outreach.background()));
+		facts.add(profile.text());
+		facts.add("Skills: " + String.join(", ", skills.names()));
+		answers.value("standard_answers.summary_pitch").ifPresent(pitch -> facts.add("Summary: " + pitch));
+		answers.value("work.notice_period").ifPresent(notice -> facts.add("Notice period: " + notice));
+		return new CandidateFacts(profile.name(), String.join("\n", facts), answers.list("rules.never_claim"),
+				answers.value("rules.outreach_tone").orElse("friendly, short and professional"));
 	}
 
 }

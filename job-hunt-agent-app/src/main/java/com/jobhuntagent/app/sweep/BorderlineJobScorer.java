@@ -2,13 +2,17 @@ package com.jobhuntagent.app.sweep;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
-import com.jobhuntagent.app.llm.LlmClient;
+import com.jobhuntagent.app.llm.Caller;
 import com.jobhuntagent.app.llm.LlmException;
 import com.jobhuntagent.app.llm.LlmRequest;
 import com.jobhuntagent.app.profile.SkillNames;
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.ScoringSettings;
+import com.jobhuntagent.app.verify.Rule;
+import com.jobhuntagent.app.verify.VerifiedWork;
+import com.jobhuntagent.domain.AgentType;
 import com.jobhuntagent.domain.LlmTask;
 import com.jobhuntagent.domain.ScoredBy;
 import tools.jackson.core.JacksonException;
@@ -37,7 +41,7 @@ class BorderlineJobScorer implements JobScorer {
 
 	private final RuleJobScorer rules;
 
-	private final LlmClient llm;
+	private final VerifiedWork work;
 
 	private final ScoringSettings settings;
 
@@ -45,10 +49,10 @@ class BorderlineJobScorer implements JobScorer {
 
 	private final JsonMapper jsonMapper;
 
-	BorderlineJobScorer(RuleJobScorer rules, LlmClient llm, ScoringSettings settings, SkillNames skills,
+	BorderlineJobScorer(RuleJobScorer rules, VerifiedWork work, ScoringSettings settings, SkillNames skills,
 			JsonMapper jsonMapper) {
 		this.rules = rules;
-		this.llm = llm;
+		this.work = work;
 		this.settings = settings;
 		this.skills = skills;
 		this.jsonMapper = jsonMapper;
@@ -63,8 +67,9 @@ class BorderlineJobScorer implements JobScorer {
 			return byRules;
 		}
 		try {
-			String reply = llm.ask(null, null, events,
-					LlmRequest.json(LlmTask.SCORE, prompt(job, byRules), SCHEMA));
+			String reply = work.ask(new Caller(AgentType.JOB_SCORER, job.subject(), events),
+					LlmRequest.json(LlmTask.SCORE, prompt(job, byRules), SCHEMA), String::strip, List.of(usable()),
+					question(job)).text();
 			JsonNode answer = jsonMapper.readTree(reply);
 			if (!answer.path("score").isInt()) {
 				return withReason(byRules, "the AI gave no usable score");
@@ -82,6 +87,29 @@ class BorderlineJobScorer implements JobScorer {
 		catch (JacksonException ex) {
 			return withReason(byRules, "the AI gave no usable score");
 		}
+	}
+
+	private Rule usable() {
+		return reply -> {
+			try {
+				return jsonMapper.readTree(reply).path("score").isInt() ? Optional.empty()
+						: Optional.of("There is no score that is a whole number.");
+			}
+			catch (JacksonException ex) {
+				return Optional.of("The answer is not valid JSON.");
+			}
+		};
+	}
+
+	/** The other model sees the job too, or it could only judge the style of the reason. */
+	private String question(FoundJob job) {
+		String text = job.description().strip();
+		return """
+				It rated from 0 to 10 how well a job fits a candidate with %d years of experience and these skills: %s. \
+				A rating is wrong only if it is more than 3 points off, or if its reason contradicts the job.
+				The job is "%s": %s
+				""".formatted(settings.experienceYears(), String.join(", ", skills.names()), job.title(),
+				text.substring(0, Math.min(text.length(), 2500)));
 	}
 
 	private String prompt(FoundJob job, JobScore byRules) {

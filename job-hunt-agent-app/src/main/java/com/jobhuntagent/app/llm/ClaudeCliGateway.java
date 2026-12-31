@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import com.jobhuntagent.app.settings.LlmSettings;
 import com.jobhuntagent.domain.LlmOutcome;
@@ -38,6 +39,11 @@ class ClaudeCliGateway implements LlmGateway {
 		this.settings = settings;
 		this.workFolder = workFolder;
 		this.jsonMapper = jsonMapper;
+	}
+
+	@Override
+	public boolean configured() {
+		return settings.enabled();
 	}
 
 	@Override
@@ -98,8 +104,10 @@ class ClaudeCliGateway implements LlmGateway {
 		}
 		finally {
 			// After a timeout or an interrupt it still runs, together with the programs it started.
-			process.descendants().forEach(ProcessHandle::destroyForcibly);
-			process.destroyForcibly();
+			List<ProcessHandle> all = Stream.concat(process.descendants(), Stream.of(process.toHandle())).toList();
+			all.forEach(ProcessHandle::destroyForcibly);
+			// They hold the work folder until they are really gone, and the next call needs it.
+			all.forEach(handle -> handle.onExit().completeOnTimeout(handle, 5, TimeUnit.SECONDS).join());
 		}
 	}
 

@@ -15,6 +15,11 @@ class ProfileConfig {
 	}
 
 	@Bean
+	ProfileText profileText(CandidateProfile profile) {
+		return ProfileText.of(profile);
+	}
+
+	@Bean
 	SkillNames skillNames(CandidateProfile profile) {
 		return SkillNames.of(profile);
 	}

@@ -15,6 +15,11 @@ interface LlmGateway {
 		return true;
 	}
 
+	/** True if each call costs money. A subscription that is paid anyway does not count. */
+	default boolean paid() {
+		return false;
+	}
+
 	/**
 	 * Waits for the answer.
 	 * @throws LlmException for every way in which there can be no usable answer

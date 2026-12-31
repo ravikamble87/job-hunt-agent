@@ -19,3 +19,12 @@ Choices made while building, where the specification left room. Larger ones are 
 10. **A trigger refuses to delete contacts and actions.** Archiving is a date, so the duplicate checks still see the row.
 11. **`SENDING` is an extra action status**, between the click and its result. Whatever is still `SENDING` when the app starts was cut off, and is never sent again by itself.
 12. **The vector extension** was already removed from `V1` (ADR 0007).
+
+## Models and verification
+
+13. **The cost limit counts Claude's estimates**, although the subscription is already paid. It is the careful reading: at the limit Claude stops, and the models on this machine go on. Raise `cost.monthlyLimitInr` if that is too strict.
+14. **A call is booked with the most it can cost** and corrected afterwards. So parallel calls cannot exceed the limit together.
+15. **Free first also for drafts.** The local model writes them, the verifier checks them, and a model with less than 70 % accepted work (after 10 checks) moves behind the others for that kind of task.
+16. **Without `llama3.1:8b` the verifier falls back** to any other model that did not write the text. If there is none, the rules decide alone and the verdict says so (`RULES_ONLY`).
+17. **Scores that only the rules gave are not sent to a model.** The rules are the check there.
+18. **"Paid service"** means a gateway that costs money per call. There is none yet; the guard and the approval exist and are tested.

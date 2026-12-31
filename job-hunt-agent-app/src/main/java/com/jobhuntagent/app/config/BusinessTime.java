@@ -7,7 +7,7 @@ import java.time.ZoneId;
 /** The JVM runs in UTC, but a business day is a calendar day in India. */
 public final class BusinessTime {
 
-	private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
+	public static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
 
 	private BusinessTime() {
 	}
