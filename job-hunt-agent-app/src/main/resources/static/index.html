@@ -201,7 +201,7 @@
 
     async function refresh() {
       const news = await call('/api/portals/today');
-      const events = await Promise.all(news.runs.map(run => call('/api/portals/runs/' + run.id + '/events')));
+      const events = await Promise.all(news.runs.map(run => call('/api/agent-runs/' + run.id + '/events')));
       today = news;
       const storyOf = purpose => events.filter((list, i) => news.runs[i].purpose === purpose).flat()
         .filter(event => !['PROMPT', 'MODEL_REPLY'].includes(event.kind)).sort((a, b) => a.id - b.id);

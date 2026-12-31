@@ -26,3 +26,11 @@
 - `portal_run` became `agent_run`: one journal for all agents. `AgentRunner` turns each way to end into a status and a sentence, so that no agent needs its own error handling.
 - The pages get one message, "changed", over Server-Sent Events, and read their data again. Nothing can be missed or shown twice that way.
 - **Problem:** the tests once hung for hours without starting. **Cause:** Maven looked up its remote repositories and got no answer. **Fix for local runs:** offline mode (`-o`) and a time limit.
+
+## M4: the job portals
+
+- `PortalsPhase` gives each portal a thread: refresh, search, propose, apply. A problem at one step or portal does not stop the rest.
+- `GeneralJobSearchAgent`, `GeneralApplier` and `ResumeRefreshAgent` work from the settings alone. They read job pages through the `JobPosting` data, which portals keep stable for search engines.
+- V15 moves decisions from `job_posting` to `action`. A unique index on the fingerprint makes "one application per job" hold across portals and threads, and a trigger writes the history.
+- **Problem:** a button was not found in Chrome. **Cause:** Playwright hands a Java pattern to JavaScript, which does not know `\Q...\E`. **Fix:** the special characters are escaped one by one.
+- **Stopping:** each worker is interrupted at most once, because a second interrupt could hit it while it stores how it ended, and the portal would stay "busy". An application that is being sent is never interrupted.

@@ -26,18 +26,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-class BorderlineJobScorerTest extends JobScorerContractTest {
+class BorderlineJobScorerTest extends JobMatchScorerContractTest {
 
 	/** 7 points: level 3, Java 1, Kafka 1, banking 2. */
 	private static final FoundJob UNSURE = job("Java Lead", null, "Kafka in banking");
 
 	private final VerifiedWork llm = mock();
 
-	private final JobScorer scorer = new BorderlineJobScorer(new RuleJobScorer(SETTINGS, SKILLS), llm, SETTINGS, SKILLS,
+	private final JobMatchScorer scorer = new BorderlineJobScorer(new RuleJobScorer(SETTINGS, SKILLS), llm, SETTINGS, SKILLS,
 			JsonMapper.builder().build());
 
 	@Override
-	JobScorer scorer() {
+	JobMatchScorer scorer() {
 		return scorer;
 	}
 

@@ -65,7 +65,7 @@ flowchart TD
     route -- company site or unknown question --> manual[Apply manually list]
 ```
 
-- **One agent per portal**, up to `run.max-parallel-portals` at once. Inside a portal it is one job at a time, with a random pause. A portal is an entry in the settings; its page steps are behind `PortalAgent`, the browser behind `PortalBrowser`.
+- **One agent per portal**, up to `run.max-parallel-portals` at once. Inside a portal it is one job at a time, with a random pause. A portal is an entry in the settings; its page steps are behind `PortalJobSearchAgent`, the browser behind `PortalBrowser`.
 - **All portals search before anyone applies.** The same job is often on several portals. Only when all are known can the best route be chosen: the company's own posting, then an in-house recruiter, then an agency.
 - **Scoring** uses rules first. Only borderline scores of 6 to 8 go to a model.
 - **Screening questions** are answered only from the user's own answer file. An unknown question moves the job to "Apply manually", with the question.

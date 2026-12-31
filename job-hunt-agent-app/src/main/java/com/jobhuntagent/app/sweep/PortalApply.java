@@ -1,5 +1,9 @@
 package com.jobhuntagent.app.sweep;
 
+import java.util.Optional;
+import java.util.Set;
+import com.jobhuntagent.app.run.AgentRunner;
+import com.jobhuntagent.domain.ActionStatus;
 import com.jobhuntagent.app.run.AgentStoppedException;
 import com.jobhuntagent.app.run.AgentRuns;
 import java.time.Clock;
@@ -24,7 +28,7 @@ import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.app.sweep.ApplicationClaims.Refused;
 import com.jobhuntagent.app.sweep.ApplicationClaims.Reserved;
-import com.jobhuntagent.app.sweep.JobPostings.JobToApply;
+import com.jobhuntagent.app.sweep.ApplyActions.JobToApply;
 import com.jobhuntagent.app.sweep.PortalApplier.Applied;
 import com.jobhuntagent.app.sweep.PortalApplier.LeftToUser;
 import com.jobhuntagent.app.sweep.PortalApplier.Ready;
@@ -41,8 +45,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * Applies to the jobs that the user ticked, the best first, one at a time on each portal and
- * within the daily limits. Only the user starts it.
+ * Applies to the jobs that the user approved, the best first, one at a time on each portal and
+ * within the daily limits.
  */
 @Service
 class PortalApply {
@@ -50,7 +54,9 @@ class PortalApply {
 	private static final Logger log = LoggerFactory.getLogger(PortalApply.class);
 
 	/** Jobs that turn out to need the user do not use up the daily limit, but each is a visit. */
-	private static final int MOST_VISITS = 5;
+	private static final int MOST_VISITS = 10;
+
+	private static final String NOT_SURE = "I am not sure whether it was sent. Please check on the website.";
 
 	/** Waits until the time is over or the latch is open, and tells whether it was the latch. */
 	interface Pause {
@@ -65,7 +71,7 @@ class PortalApply {
 
 	private final AgentRuns runs;
 
-	private final JobPostings postings;
+	private final ApplyActions actions;
 
 	private final ApplicationClaims claims;
 
@@ -88,23 +94,25 @@ class PortalApply {
 	/** A latch and not an interrupt: between the click and its result nothing must be cut off. */
 	private final Map<Long, CountDownLatch> stops = new ConcurrentHashMap<>();
 
+	private final Set<Thread> working = ConcurrentHashMap.newKeySet();
+
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
 	@Autowired
-	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, JobPostings postings,
+	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, ApplyActions actions,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
 			TrackerCopy trackerCopy, JobHuntSettings settings, Clock clock) {
-		this(appliers, browser, runs, postings, claims, caps, appliedElsewhere, answers, trackerCopy,
+		this(GeneralApplier.withGeneral(appliers, settings.portals()), browser, runs, actions, claims, caps, appliedElsewhere, answers, trackerCopy,
 				settings.portals(), settings.apply(), clock, (stop, length) -> stop.await(length.toMillis(), TimeUnit.MILLISECONDS));
 	}
 
-	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, JobPostings postings,
+	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, ApplyActions actions,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
 			TrackerCopy trackerCopy, List<PortalSettings> portals, JobHuntSettings.Apply settings, Clock clock, Pause pause) {
 		this.appliers = appliers.stream().collect(Collectors.toMap(PortalApplier::portal, Function.identity()));
 		this.browser = browser;
 		this.runs = runs;
-		this.postings = postings;
+		this.actions = actions;
 		this.claims = claims;
 		this.caps = caps;
 		this.appliedElsewhere = appliedElsewhere;
@@ -120,7 +128,7 @@ class PortalApply {
 	List<String> start() {
 		List<String> started = new ArrayList<>();
 		for (PortalSettings portal : portals()) {
-			if (postings.findToApply(portal.name(), settings.minMatchScore()).isEmpty()) {
+			if (actions.approved(portal.name(), settings.minMatchScore()).isEmpty()) {
 				continue;
 			}
 			runs.start(portal.name(), AgentType.OUTREACH_SENDER, null).ifPresent(runId -> {
@@ -130,6 +138,32 @@ class PortalApply {
 			});
 		}
 		return started;
+	}
+
+	/** Like {@link #start()} for one portal, in the thread of the caller. Empty if there is nothing to do or somebody works there. */
+	Optional<AgentRunner.Outcome> apply(PortalSettings portal, long dailyRunId) {
+		if (!canApply(portal) || actions.approved(portal.name(), settings.minMatchScore()).isEmpty()) {
+			return Optional.empty();
+		}
+		return runs.start(portal.name(), AgentType.OUTREACH_SENDER, dailyRunId).map(runId -> {
+			stops.put(runId, new CountDownLatch(1));
+			working.add(Thread.currentThread());
+			try {
+				return run(portal, runId);
+			}
+			finally {
+				working.remove(Thread.currentThread());
+			}
+		});
+	}
+
+	/** True between the start and the end of its work, in which it must not be interrupted. */
+	boolean isWorking(Thread thread) {
+		return working.contains(thread);
+	}
+
+	boolean canApply(PortalSettings portal) {
+		return portal.enabled() && appliers.containsKey(portal.name());
 	}
 
 	/** Applications that the agent may still send today. */
@@ -153,7 +187,7 @@ class PortalApply {
 	}
 
 	private List<PortalSettings> portals() {
-		return portals.stream().filter(portal -> portal.enabled() && appliers.containsKey(portal.name())).toList();
+		return portals.stream().filter(this::canApply).toList();
 	}
 
 	private int leftToday(PortalSettings portal) {
@@ -164,7 +198,7 @@ class PortalApply {
 		return Math.max(0, Math.min(here, total));
 	}
 
-	private void run(PortalSettings portal, long runId) {
+	private AgentRunner.Outcome run(PortalSettings portal, long runId) {
 		AgentRunStatus status = AgentRunStatus.DONE;
 		String message;
 		try {
@@ -199,6 +233,7 @@ class PortalApply {
 		catch (RuntimeException ex) {
 			log.warn("The end of portal run {} was not stored; it is closed at the next start", runId, ex);
 		}
+		return new AgentRunner.Outcome(status, message);
 	}
 
 	/** Returns what came out, for the user. */
@@ -217,7 +252,7 @@ class PortalApply {
 		if (known > 0) {
 			events.say("I learned about " + known + " earlier applications, so that I do not repeat them.");
 		}
-		List<JobToApply> jobs = postings.findToApply(portal.name(), settings.minMatchScore());
+		List<JobToApply> jobs = actions.approved(portal.name(), settings.minMatchScore());
 		if (leftToday(portal) == 0) {
 			return "Today's limit is reached. The ticks stay for tomorrow.";
 		}
@@ -260,7 +295,9 @@ class PortalApply {
 			case Applied applied -> {
 				claims.recordApplied(job.id(), portal.name(), job.fingerprint(), BusinessTime.dateOf(clock.instant()),
 						AppliedBy.IMPORT);
-				return leave(job, "You had already applied to it.", events);
+				actions.finish(job.fingerprint(), ActionStatus.DONE, "You had already applied to it.");
+				events.say("You had already applied to \"" + job.title() + "\".");
+				return new LeftToUser("You had already applied to it.");
 			}
 			case LeftToUser other -> {
 				return leave(job, other.reason(), events);
@@ -290,6 +327,7 @@ class PortalApply {
 				// An interrupt would break the database connection.
 				boolean interrupted = Thread.interrupted();
 				claims.markUnconfirmed(claimId);
+				actions.finish(job.fingerprint(), ActionStatus.FAILED, NOT_SURE);
 				if (interrupted) {
 					Thread.currentThread().interrupt();
 				}
@@ -298,6 +336,7 @@ class PortalApply {
 		switch (result) {
 			case Applied applied -> {
 				claims.confirm(claimId);
+				actions.finish(job.fingerprint(), ActionStatus.DONE, "The website confirmed it.");
 				events.say("I applied to \"" + job.title() + "\" at " + job.company() + ".");
 			}
 			case LeftToUser other -> {
@@ -306,6 +345,7 @@ class PortalApply {
 			}
 			case Unclear unclear -> {
 				claims.markUnconfirmed(claimId);
+				actions.finish(job.fingerprint(), ActionStatus.FAILED, NOT_SURE);
 				events.say(unclear.reason());
 			}
 		}
@@ -313,7 +353,7 @@ class PortalApply {
 	}
 
 	private LeftToUser leave(JobToApply job, String reason, RunEvents events) {
-		postings.leaveToUser(job.id(), reason);
+		actions.finish(job.fingerprint(), ActionStatus.FAILED, reason);
 		events.say("I leave \"" + job.title() + "\" to you. " + reason);
 		return new LeftToUser(reason);
 	}

@@ -9,12 +9,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class RuleJobScorerTest extends JobScorerContractTest {
+class RuleJobScorerTest extends JobMatchScorerContractTest {
 
 	private final RuleJobScorer scorer = new RuleJobScorer(SETTINGS, SKILLS);
 
 	@Override
-	JobScorer scorer() {
+	JobMatchScorer scorer() {
 		return scorer;
 	}
 

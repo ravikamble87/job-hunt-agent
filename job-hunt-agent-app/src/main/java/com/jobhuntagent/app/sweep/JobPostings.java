@@ -28,9 +28,6 @@ class JobPostings {
 	record Saved(long id, boolean isNew, boolean read) {
 	}
 
-	record JobToApply(long id, String url, String title, String company, JobFingerprint fingerprint) {
-	}
-
 	record Match(long id, JobFingerprint fingerprint) {
 	}
 
@@ -57,13 +54,17 @@ class JobPostings {
 				VALUES (:portal, :externalId, :url, :title, :company, :location, :experience, :description,
 				    :posterType, :applyMethod, :fingerprint, :now, :now)
 				ON CONFLICT (portal, external_id) DO UPDATE
-				SET url = EXCLUDED.url, title = EXCLUDED.title, company = EXCLUDED.company,
-				    location = EXCLUDED.location, experience = EXCLUDED.experience,
+				SET url = EXCLUDED.url,
+				    title = CASE WHEN EXCLUDED.company = :unknown THEN p.title ELSE EXCLUDED.title END,
+				    company = CASE WHEN EXCLUDED.company = :unknown THEN p.company ELSE EXCLUDED.company END,
+				    location = CASE WHEN EXCLUDED.company = :unknown THEN p.location ELSE EXCLUDED.location END, experience = EXCLUDED.experience,
 				    description = COALESCE(EXCLUDED.description, p.description),
 				    poster_type = EXCLUDED.poster_type, apply_method = COALESCE(EXCLUDED.apply_method, p.apply_method),
-				    fingerprint = EXCLUDED.fingerprint, last_seen_at = EXCLUDED.last_seen_at
+				    fingerprint = CASE WHEN EXCLUDED.company = :unknown THEN p.fingerprint ELSE EXCLUDED.fingerprint END,
+				    last_seen_at = EXCLUDED.last_seen_at
 				RETURNING id, xmax = 0 AS is_new, details_read_at IS NOT NULL AS read
 				""") // xmax is 0 only for a row that was inserted and not updated.
+			.param("unknown", FoundJob.UNKNOWN_COMPANY)
 			.param("portal", job.portal())
 			.param("externalId", job.externalId())
 			.param("url", job.url())
@@ -99,8 +100,11 @@ class JobPostings {
 		return jdbcClient.sql("""
 				SELECT p.id, p.portal, p.url, p.title, p.company, p.location, p.experience, p.poster_type, p.apply_here,
 				    p.details_read_at IS NOT NULL AS read, p.score, p.score_reasons, p.scored_by, c.portal AS claimed_on,
-				    c.status AS claim_status, p.decision, p.manual_reason
+				    c.status AS claim_status,
+				    CASE a.status WHEN 'APPROVED' THEN 'CHOSEN' WHEN 'REJECTED' THEN 'REJECTED' END AS decision,
+				    CASE a.status WHEN 'FAILED' THEN a.result END AS manual_reason
 				FROM job_posting p LEFT JOIN application_claim c ON c.fingerprint = p.fingerprint
+				    LEFT JOIN action a ON a.type = 'APPLY' AND a.fingerprint = p.fingerprint
 				WHERE p.last_seen_at >= :since ORDER BY p.score DESC NULLS LAST, read DESC, p.id DESC LIMIT 500
 				""")
 			.param("since", since.atOffset(ZoneOffset.UTC))
@@ -128,9 +132,11 @@ class JobPostings {
 	private List<JobExportRow> export(String where, Map<String, ?> params) {
 		return jdbcClient.sql("""
 				SELECT p.score, p.title, p.company, p.location, p.experience, p.portal, p.url, p.first_seen_at, p.apply_here,
-				    c.status AS claim_status, c.portal AS claimed_on, c.claimed_on AS applied_on, p.decision,
-				    p.score_reasons, p.manual_reason
+				    c.status AS claim_status, c.portal AS claimed_on, c.claimed_on AS applied_on,
+				    CASE a.status WHEN 'APPROVED' THEN 'CHOSEN' WHEN 'REJECTED' THEN 'REJECTED' END AS decision,
+				    p.score_reasons, CASE a.status WHEN 'FAILED' THEN a.result END AS manual_reason
 				FROM job_posting p LEFT JOIN application_claim c ON c.fingerprint = p.fingerprint
+				    LEFT JOIN action a ON a.type = 'APPLY' AND a.fingerprint = p.fingerprint
 				""" + where + " ORDER BY p.score DESC NULLS LAST, p.details_read_at IS NOT NULL DESC, p.id DESC")
 			.params(params)
 			.query((rs, rowNum) -> new JobExportRow(rs.getObject("score", Integer.class), rs.getString("title"),
@@ -142,37 +148,6 @@ class JobPostings {
 					(rs.getString("decision") != null) ? JobDecision.valueOf(rs.getString("decision")) : null,
 					reasons(rs.getString("score_reasons")), rs.getString("manual_reason")))
 			.list();
-	}
-
-	/** Null takes the decision back. A new tick is also a new try. Returns false if there is no such job. */
-	boolean decide(long id, JobDecision decision) {
-		return jdbcClient.sql("UPDATE job_posting SET decision = :decision, manual_reason = NULL WHERE id = :id")
-			.param("id", id)
-			.param("decision", (decision != null) ? decision.name() : null)
-			.update() == 1;
-	}
-
-	/** The ticked jobs of a portal that nobody has applied to, best first. */
-	List<JobToApply> findToApply(String portal, int minScore) {
-		return jdbcClient.sql("""
-				SELECT p.id, p.url, p.title, p.company, p.fingerprint FROM job_posting p
-				WHERE p.portal = :portal AND p.decision = 'CHOSEN' AND p.score >= :minScore
-				  AND p.apply_here IS DISTINCT FROM false AND p.manual_reason IS NULL
-				  AND NOT EXISTS (SELECT 1 FROM application_claim c WHERE c.fingerprint = p.fingerprint)
-				ORDER BY p.score DESC, p.id DESC
-				""")
-			.param("portal", portal)
-			.param("minScore", minScore)
-			.query((rs, rowNum) -> new JobToApply(rs.getLong("id"), rs.getString("url"), rs.getString("title"),
-					rs.getString("company"), new JobFingerprint(rs.getString("fingerprint"))))
-			.list();
-	}
-
-	void leaveToUser(long id, String reason) {
-		jdbcClient.sql("UPDATE job_posting SET manual_reason = :reason WHERE id = :id")
-			.param("id", id)
-			.param("reason", reason)
-			.update();
 	}
 
 	/**

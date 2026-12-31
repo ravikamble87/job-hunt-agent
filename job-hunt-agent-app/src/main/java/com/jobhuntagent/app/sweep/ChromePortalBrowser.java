@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import com.microsoft.playwright.options.AriaRole;
 import com.jobhuntagent.app.run.AgentStoppedException;
 import java.io.IOException;
 import java.net.URI;
@@ -267,8 +268,55 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 			});
 		}
 
+		@Override
+		public void clickButton(String words) throws AgentStoppedException, InterruptedException {
+			onThread(() -> {
+				button(words).click(new Locator.ClickOptions().setTimeout(elementTimeoutMs));
+				return null;
+			});
+		}
+
+		@Override
+		public void upload(String selector, Path file) throws AgentStoppedException, InterruptedException {
+			onThread(() -> {
+				Locator fields = page.locator("css=" + selector);
+				if (fields.count() != 1) {
+					throw new AgentStoppedException("The page looks different than expected.");
+				}
+				fields.setInputFiles(file, new Locator.SetInputFilesOptions().setTimeout(elementTimeoutMs));
+				return null;
+			});
+		}
+
+		@Override
+		public void uploadWithButton(String words, Path file) throws AgentStoppedException, InterruptedException {
+			onThread(() -> {
+				Locator button = button(words);
+				try {
+					page.waitForFileChooser(new Page.WaitForFileChooserOptions().setTimeout(elementTimeoutMs), button::click)
+						.setFiles(file);
+				}
+				catch (TimeoutError ex) {
+					throw new AgentStoppedException("The button \"" + words + "\" did not ask for a file.");
+				}
+				return null;
+			});
+		}
+
+		private Locator button(String words) throws AgentStoppedException {
+			// Chrome reads the pattern, and does not know the \\Q of Java.
+			Pattern whole = Pattern.compile("^\\s*" + words.replaceAll("[\\\\^$.|?*+()\\[\\]{}/]", "\\\\$0") + "\\s*$",
+					Pattern.CASE_INSENSITIVE);
+			return only(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(whole))
+				.or(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(whole))));
+		}
+
 		private Locator only(String selector) throws AgentStoppedException {
-			Locator visible = page.locator("css=" + selector).locator("visible=true");
+			return only(page.locator("css=" + selector));
+		}
+
+		private static Locator only(Locator all) throws AgentStoppedException {
+			Locator visible = all.locator("visible=true");
 			if (visible.count() != 1) {
 				throw new AgentStoppedException("The page looks different than expected.");
 			}

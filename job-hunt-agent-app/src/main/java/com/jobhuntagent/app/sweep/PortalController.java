@@ -51,6 +51,8 @@ class PortalController {
 
 	private final JobPostings postings;
 
+	private final ApplyActions actions;
+
 	private final TrackerCopy trackerCopy;
 
 	private final Clock clock;
@@ -58,7 +60,7 @@ class PortalController {
 	private final int goodFrom;
 
 	PortalController(PortalSearch search, PortalApply apply, ApplicationClaims claims, AgentRuns runs,
-			JobPostings postings, TrackerCopy trackerCopy, Clock clock, JobHuntSettings settings) {
+			JobPostings postings, ApplyActions actions, TrackerCopy trackerCopy, Clock clock, JobHuntSettings settings) {
 		this.trackerCopy = trackerCopy;
 		this.apply = apply;
 		this.claims = claims;
@@ -66,6 +68,7 @@ class PortalController {
 		this.search = search;
 		this.runs = runs;
 		this.postings = postings;
+		this.actions = actions;
 		this.clock = clock;
 	}
 
@@ -103,7 +106,7 @@ class PortalController {
 	@PostMapping("/jobs/{id}/decision")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void decide(@PathVariable long id, @RequestParam(required = false) JobDecision decision) {
-		if (!postings.decide(id, decision)) {
+		if (!actions.decide(id, decision)) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
 		}
 	}
@@ -149,11 +152,6 @@ class PortalController {
 			longest = (longest == null) ? minutes : Math.max(longest, minutes);
 		}
 		return longest;
-	}
-
-	@GetMapping("/runs/{id}/events")
-	List<AgentRuns.Event> events(@PathVariable long id, @RequestParam(defaultValue = "0") long after) {
-		return runs.findEvents(id, after);
 	}
 
 }

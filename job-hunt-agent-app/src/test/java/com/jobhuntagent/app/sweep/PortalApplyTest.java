@@ -12,6 +12,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -29,6 +32,7 @@ import com.jobhuntagent.domain.ApplyMode;
 import com.jobhuntagent.domain.ClaimStatus;
 import com.jobhuntagent.domain.JobDecision;
 import com.jobhuntagent.domain.AgentType;
+import com.jobhuntagent.domain.ActionStatus;
 import com.jobhuntagent.domain.AgentRunStatus;
 import com.jobhuntagent.domain.PosterType;
 import com.jobhuntagent.domain.ScoredBy;
@@ -50,11 +54,16 @@ import static org.assertj.core.api.Assertions.tuple;
 @SpringBootTest
 class PortalApplyTest {
 
+	private static final PortalSettings PORTAL = new PortalSettings("alpha", "https://alpha.example.com", true,
+			List.of(ApplyMethod.QUICK), List.of("java"), 5, 1, 2, 5, null, "a[href*='/job']", null, null);
+
 	private final JdbcClient jdbcClient;
 
 	private final AgentRuns runs;
 
 	private final JobPostings postings;
+
+	private final ApplyActions actions;
 
 	private final ApplicationClaims claims;
 
@@ -75,11 +84,12 @@ class PortalApplyTest {
 	private PortalApply apply;
 
 	@Autowired
-	PortalApplyTest(JdbcClient jdbcClient, AgentRuns runs, JobPostings postings, ApplicationClaims claims, DailyCaps caps,
+	PortalApplyTest(JdbcClient jdbcClient, AgentRuns runs, JobPostings postings, ApplyActions actions, ApplicationClaims claims, DailyCaps caps,
 			ScreeningAnswers answers, Clock clock) {
 		this.jdbcClient = jdbcClient;
 		this.runs = runs;
 		this.postings = postings;
+		this.actions = actions;
 		this.claims = claims;
 		this.caps = caps;
 		this.answers = answers;
@@ -92,8 +102,8 @@ class PortalApplyTest {
 		if (apply != null) {
 			apply.close();
 		}
-		for (String table : List.of("agent_run", "application_claim", "job_posting", "daily_counter")) {
-			jdbcClient.sql("DELETE FROM " + table).update();
+		for (String table : List.of("action CASCADE", "agent_run CASCADE", "application_claim", "job_posting CASCADE", "daily_counter")) {
+			jdbcClient.sql("TRUNCATE " + table).update();
 		}
 	}
 
@@ -136,11 +146,11 @@ class PortalApplyTest {
 		assertThat(view("2").claimStatus()).isNull();
 		assertThat(view("1").manualReason()).isEqualTo("On the company site.");
 		assertThat(view("3").claimStatus()).isEqualTo(ClaimStatus.APPLIED);
-		assertThat(postings.findToApply("alpha", 8)).isEmpty();
+		assertThat(actions.approved("alpha", 8)).isEmpty();
 
 		// Ticking it again is a new try.
-		postings.decide(view("2").id(), JobDecision.CHOSEN);
-		assertThat(postings.findToApply("alpha", 8)).hasSize(1);
+		actions.decide(view("2").id(), JobDecision.CHOSEN);
+		assertThat(actions.approved("alpha", 8)).hasSize(1);
 	}
 
 	@Test
@@ -156,7 +166,7 @@ class PortalApplyTest {
 			assertThat(run.message()).contains("not sure");
 		});
 		assertThat(view("1").claimStatus()).isEqualTo(ClaimStatus.UNCONFIRMED);
-		assertThat(postings.findToApply("alpha", 8)).extracting(JobPostings.JobToApply::title).containsExactly("Lead 2");
+		assertThat(actions.approved("alpha", 8)).extracting(ApplyActions.JobToApply::title).containsExactly("Lead 2");
 		assertThat(apply.leftToday()).isEqualTo(4);
 
 		JobPostings.Origin origin = postings.findOrigin(view("1").id()).orElseThrow();
@@ -259,6 +269,107 @@ class PortalApplyTest {
 	}
 
 	@Test
+	void whatWasSentKeepsItsState() throws Exception {
+		job("1", 9, JobDecision.CHOSEN);
+		start(5);
+		finished();
+
+		actions.decide(view("1").id(), JobDecision.REJECTED);
+
+		assertThat(status("1")).isEqualTo("DONE");
+		assertThat(jdbcClient.sql("SELECT status FROM action_history ORDER BY id").query(String.class).list())
+			.containsExactly("APPROVED", "DONE");
+	}
+
+	/** In APPROVE_FIRST mode, only the user turns a proposal into an application. */
+	@Test
+	void aProposalIsNotSent() throws Exception {
+		read(job("1", 9, null), null);
+
+		assertThat(actions.propose(List.of("alpha"), 8, ActionStatus.PROPOSED, null)).isEqualTo(1);
+		assertThat(start(5)).isEmpty();
+		assertThat(apply.apply(PORTAL, 1)).isEmpty();
+		assertThat(applier.submitted).isEmpty();
+
+		assertThat(actions.propose(List.of("alpha"), 8, ActionStatus.APPROVED, null)).isZero();
+		assertThat(status("1")).isEqualTo("PROPOSED");
+	}
+
+	@Test
+	void onlyGoodJobsThatCanBeAppliedToAreProposed() {
+		read(job("1", 7, null), true);
+		read(job("2", 9, null), false);
+		job("3", 9, null);
+		long applied = job("4", 9, null);
+		read(applied, true);
+		claims.settle(applied, "alpha", postings.findOrigin(applied).orElseThrow().fingerprint(), true);
+		read(job("5", 9, null), true);
+		actions.decide(job("6", 9, null), JobDecision.REJECTED);
+
+		assertThat(actions.propose(List.of("alpha"), 8, ActionStatus.PROPOSED, null)).isEqualTo(1);
+		assertThat(status("5")).isEqualTo("PROPOSED");
+	}
+
+	@Test
+	void theSameJobOnTwoPortalsIsOneApplicationByTheBestRoute() {
+		long agency = posting("alpha", "a", "Lead", PosterType.AGENCY);
+		actions.propose(List.of("alpha", "beta"), 8, ActionStatus.PROPOSED, null);
+		long company = posting("beta", "b", "Lead", PosterType.COMPANY);
+		// Another opening of the same company is another job.
+		posting("beta", "c", "Architect", PosterType.COMPANY);
+
+		assertThat(actions.propose(List.of("alpha", "beta"), 8, ActionStatus.PROPOSED, null)).isEqualTo(1);
+		assertThat(jdbcClient.sql("SELECT job_id FROM action_job ORDER BY action_id").query(Long.class).list())
+			.hasSize(2)
+			.first()
+			.isEqualTo(company);
+
+		actions.decide(agency, JobDecision.CHOSEN);
+		assertThat(actions.approved("beta", 8)).extracting(ApplyActions.JobToApply::id).containsExactly(company);
+	}
+
+	/** Two portals finish at the same moment and have found the same jobs. */
+	@Test
+	void parallelPortalsProposeAJobOnce() throws Exception {
+		for (int i = 0; i < 20; i++) {
+			posting("alpha", "a" + i, "Lead number" + i, PosterType.UNKNOWN);
+			posting("beta", "b" + i, "Lead number" + i, PosterType.UNKNOWN);
+		}
+		int added = 0;
+		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<Integer>> results = new ArrayList<>();
+			for (int i = 0; i < 6; i++) {
+				String portal = (i % 2 == 0) ? "alpha" : "beta";
+				results.add(executor.submit(() -> actions.propose(List.of(portal), 8, ActionStatus.PROPOSED, null)));
+			}
+			for (Future<Integer> result : results) {
+				added += result.get();
+			}
+		}
+
+		assertThat(added).isEqualTo(20);
+		assertThat(jdbcClient.sql("SELECT count(*) FROM action_job").query(Integer.class).single()).isEqualTo(20);
+	}
+
+	private long posting(String portal, String id, String title, PosterType poster) {
+		long posting = postings.save(new FoundJob(portal, id, "https://" + portal + ".example.com/" + id, title, "Globex",
+				"Pune", null, "", poster, null)).id();
+		postings.saveScore(posting, new JobScore(9, List.of(), ScoredBy.RULES));
+		read(posting, true);
+		return posting;
+	}
+
+	private void read(long id, Boolean applyHere) {
+		postings.saveDetails(id, new JobDetails("Java", applyHere, null));
+	}
+
+	private String status(String id) {
+		return jdbcClient.sql("""
+				SELECT a.status FROM action a JOIN job_posting p ON p.fingerprint = a.fingerprint WHERE p.external_id = :id
+				""").param("id", id).query(String.class).single();
+	}
+
+	@Test
 	void withoutTicksNothingStarts() {
 		job("1", 9, null);
 		assertThat(start(5)).isEmpty();
@@ -288,18 +399,21 @@ class PortalApplyTest {
 			}
 
 		};
-		apply = new PortalApply(List.of(applier), browser, runs, postings, claims, caps, elsewhere, answers, trackerCopy,
+		apply = new PortalApply(List.of(applier), browser, runs, actions, claims, caps, elsewhere, answers, trackerCopy,
 				List.of(new PortalSettings("alpha", "https://alpha.example.com", true, List.of(ApplyMethod.QUICK),
-						List.of("java"), limit, 1, 2, 5, null)),
+						List.of("java"), limit, 1, 2, 5, null, "a[href*='/job']", null, null)),
 				new JobHuntSettings.Apply(ApplyMode.APPROVE_FIRST, 8, 10, 100, 10), clock, (stop, length) -> stop.getCount() == 0);
 		return apply.start();
 	}
 
-	private void job(String id, int score, JobDecision decision) {
+	private long job(String id, int score, JobDecision decision) {
 		long postingId = postings.save(new FoundJob("alpha", id, "https://alpha.example.com/" + id, "Lead " + id,
 				"Globex " + id, "Pune", null, "", PosterType.UNKNOWN, null)).id();
 		postings.saveScore(postingId, new JobScore(score, List.of(), ScoredBy.RULES));
-		postings.decide(postingId, decision);
+		if (decision != null) {
+			actions.decide(postingId, decision);
+		}
+		return postingId;
 	}
 
 	private JobView view(String id) {

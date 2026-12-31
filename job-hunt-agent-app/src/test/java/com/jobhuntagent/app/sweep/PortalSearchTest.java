@@ -50,9 +50,11 @@ class PortalSearchTest {
 
 	private final JobPostings postings;
 
+	private final ApplyActions actions;
+
 	private final Clock clock;
 
-	private final RuleJobScorer scorer = new RuleJobScorer(JobScorerContractTest.SETTINGS, JobScorerContractTest.SKILLS);
+	private final RuleJobScorer scorer = new RuleJobScorer(JobMatchScorerContractTest.SETTINGS, JobMatchScorerContractTest.SKILLS);
 
 	private final AtomicInteger pauses = new AtomicInteger();
 
@@ -60,7 +62,7 @@ class PortalSearchTest {
 	};
 
 	/** In place of the model. */
-	private JobScorer slowScorer = scorer;
+	private JobMatchScorer slowScorer = scorer;
 
 	private final TrackerCopy trackerCopy = Mockito.mock(TrackerCopy.class);
 
@@ -69,10 +71,11 @@ class PortalSearchTest {
 	private PortalSearch search;
 
 	@Autowired
-	PortalSearchTest(JdbcClient jdbcClient, AgentRuns runs, JobPostings postings, Clock clock) {
+	PortalSearchTest(JdbcClient jdbcClient, AgentRuns runs, JobPostings postings, ApplyActions actions, Clock clock) {
 		this.jdbcClient = jdbcClient;
 		this.runs = runs;
 		this.postings = postings;
+		this.actions = actions;
 		this.clock = clock;
 	}
 
@@ -83,7 +86,7 @@ class PortalSearchTest {
 			search.stop();
 		}
 		jdbcClient.sql("DELETE FROM agent_run").update();
-		jdbcClient.sql("DELETE FROM job_posting").update();
+		jdbcClient.sql("TRUNCATE action, job_posting CASCADE").update();
 	}
 
 	@Test
@@ -252,14 +255,14 @@ class PortalSearchTest {
 		Instant hourAgo = clock.instant().minus(Duration.ofHours(1));
 		long id = postings.findSeenSince(hourAgo).getFirst().id();
 
-		assertThat(postings.decide(id, JobDecision.CHOSEN)).isTrue();
+		assertThat(actions.decide(id, JobDecision.CHOSEN)).isTrue();
 		search.start();
 		finished("alpha");
 		assertThat(postings.findSeenSince(hourAgo).getFirst().decision()).isEqualTo(JobDecision.CHOSEN);
 
-		postings.decide(id, null);
+		actions.decide(id, null);
 		assertThat(postings.findSeenSince(hourAgo).getFirst().decision()).isNull();
-		assertThat(postings.decide(-1, JobDecision.CHOSEN)).isFalse();
+		assertThat(actions.decide(-1, JobDecision.CHOSEN)).isFalse();
 	}
 
 	@Test
@@ -294,7 +297,6 @@ class PortalSearchTest {
 	@ParameterizedTest
 	@CsvSource({ "ck_agent_run_status, com.jobhuntagent.domain.AgentRunStatus",
 			"ck_agent_run_agent, com.jobhuntagent.domain.AgentType",
-			"ck_job_posting_decision, com.jobhuntagent.domain.JobDecision",
 			"ck_run_event_kind, com.jobhuntagent.domain.RunEventKind" })
 	void valuesInTheDatabaseMatchTheJavaEnums(String constraint, Class<? extends Enum<?>> type) {
 		String definition = jdbcClient.sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = :name"
@@ -345,7 +347,7 @@ class PortalSearchTest {
 
 	private static PortalSettings portal(String name, boolean enabled, int maxJobsRead) {
 		return new PortalSettings(name, "https://" + name + ".example.com", enabled, List.of(ApplyMethod.QUICK),
-				List.of("first", "second"), 10, 1, 2, maxJobsRead, null);
+				List.of("first", "second"), 10, 1, 2, maxJobsRead, null, "a[href*='/job']", null, null);
 	}
 
 	private static FoundJob job(String portal, String id, String title) {
@@ -359,7 +361,7 @@ class PortalSearchTest {
 	}
 
 	/** Has the same jobs for every search text. */
-	private static class FakeAgent implements PortalAgent {
+	private static class FakeAgent implements PortalJobSearchAgent {
 
 		private final String name;
 

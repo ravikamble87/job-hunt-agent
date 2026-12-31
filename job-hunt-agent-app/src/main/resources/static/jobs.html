@@ -76,7 +76,7 @@
       if (job.manualReason) return 'Apply yourself';
       if (job.decision === 'CHOSEN') return 'Ticked';
       if (!job.read) return 'Page not opened, first points only';
-      if (job.applyHere === false) return 'Apply yourself on the company website';
+      if (job.applyHere === false) return 'Apply yourself on the website';
       return job.score >= news.goodFrom ? 'Good' : 'Below ' + news.goodFrom + ' points';
     }
 

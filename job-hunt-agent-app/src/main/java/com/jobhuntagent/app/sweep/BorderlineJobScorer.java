@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
  */
 @Primary
 @Component
-class BorderlineJobScorer implements JobScorer {
+class BorderlineJobScorer implements JobMatchScorer {
 
 	private static final int MOST_CHANGE = 2;
 

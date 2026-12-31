@@ -124,7 +124,7 @@ public class AgentRuns {
 				""").param("since", since.atOffset(ZoneOffset.UTC)).query(AgentRun.class).list();
 	}
 
-	List<AgentRun> findOfRun(long runId) {
+	public List<AgentRun> findOfRun(long runId) {
 		return jdbcClient.sql("""
 				SELECT id, run_id, portal, agent, status, message, jobs_found, jobs_new, jobs_read, jobs_to_read, activity,
 				    activity_until, started_at, finished_at

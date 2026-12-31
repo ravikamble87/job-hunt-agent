@@ -112,6 +112,8 @@ abstract class PortalApplierContractTest {
 
 		final List<String> typed = new ArrayList<>();
 
+		final List<String> uploaded = new ArrayList<>();
+
 		boolean kept;
 
 		private final List<String> pages;
@@ -140,6 +142,26 @@ abstract class PortalApplierContractTest {
 			if (!selector.contains("label")) {
 				current = Math.min(current + 1, pages.size() - 1);
 			}
+		}
+
+		@Override
+		public void clickButton(String words) {
+			assertThat(GeneralApplier.buttons(org.jsoup.Jsoup.parse(pages.get(current)), words)).hasSize(1);
+			actions.add(words);
+			current = Math.min(current + 1, pages.size() - 1);
+		}
+
+		@Override
+		public void upload(String selector, java.nio.file.Path file) {
+			assertThat(org.jsoup.Jsoup.parse(pages.get(current)).select(selector)).hasSize(1);
+			uploaded.add(file.getFileName().toString());
+			current = Math.min(current + 1, pages.size() - 1);
+		}
+
+		@Override
+		public void uploadWithButton(String words, java.nio.file.Path file) {
+			clickButton(words);
+			uploaded.add(file.getFileName().toString());
 		}
 
 		@Override

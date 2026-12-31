@@ -1,5 +1,6 @@
 package com.jobhuntagent.app.sweep;
 
+import tools.jackson.databind.json.JsonMapper;
 import com.jobhuntagent.app.run.AgentStoppedException;
 import com.jobhuntagent.app.run.AgentRunner;
 import com.jobhuntagent.app.run.AgentRuns;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -65,7 +67,7 @@ class PortalSearch {
 	private record Candidate(long id, FoundJob job, int points) {
 	}
 
-	private final Map<String, PortalAgent> agents;
+	private final Map<String, PortalJobSearchAgent> agents;
 
 	private final PortalBrowser browser;
 
@@ -75,7 +77,7 @@ class PortalSearch {
 
 	private final RuleJobScorer firstScorer;
 
-	private final JobScorer scorer;
+	private final JobMatchScorer scorer;
 
 	private final TrackerCopy trackerCopy;
 
@@ -92,25 +94,28 @@ class PortalSearch {
 	/** The threads of the searches that are going on, by the id of their run. */
 	private final Map<Long, Thread> running = new ConcurrentHashMap<>();
 
+	/** Threads of others that are lent to a search, until its end is stored. */
+	private final Set<Thread> busy = ConcurrentHashMap.newKeySet();
+
 	/** The runs that were told to stop, and why. */
 	private final Map<Long, String> stopped = new ConcurrentHashMap<>();
 
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
 	@Autowired
-	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
-			RuleJobScorer firstScorer, JobScorer scorer, TrackerCopy trackerCopy, JobHuntSettings settings,
-			Clock clock) {
-		this(agents, browser, runs, postings, firstScorer, scorer, trackerCopy, settings.portals(),
+	PortalSearch(List<PortalJobSearchAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
+			RuleJobScorer firstScorer, JobMatchScorer scorer, TrackerCopy trackerCopy, JobHuntSettings settings,
+			Clock clock, JsonMapper jsonMapper) {
+		this(GeneralJobSearchAgent.withGeneral(agents, settings.portals(), jsonMapper), browser, runs, postings, firstScorer, scorer, trackerCopy, settings.portals(),
 				settings.run().maxParallelPortals(),
 				new Goal(settings.apply().minMatchScore(), settings.apply().maxJobsPerPortalPerRun()), clock, Thread::sleep);
 	}
 
-	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
-			RuleJobScorer firstScorer, JobScorer scorer, TrackerCopy trackerCopy, List<PortalSettings> portals,
+	PortalSearch(List<PortalJobSearchAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
+			RuleJobScorer firstScorer, JobMatchScorer scorer, TrackerCopy trackerCopy, List<PortalSettings> portals,
 			int maxParallel, Goal goal, Clock clock, Pause pause) {
 		this.goal = goal;
-		this.agents = agents.stream().collect(Collectors.toMap(PortalAgent::portal, Function.identity()));
+		this.agents = agents.stream().collect(Collectors.toMap(PortalJobSearchAgent::portal, Function.identity()));
 		this.browser = browser;
 		this.runs = runs;
 		this.postings = postings;
@@ -140,12 +145,24 @@ class PortalSearch {
 	 * empty if somebody is already working there.
 	 */
 	Optional<AgentRunner.Outcome> search(PortalSettings portal, long dailyRunId) {
-		return runs.start(portal.name(), AgentType.PORTAL_SEARCH, dailyRunId).map(runId -> run(portal, runId));
+		return runs.start(portal.name(), AgentType.PORTAL_SEARCH, dailyRunId).map(runId -> {
+			busy.add(Thread.currentThread());
+			try {
+				return run(portal, runId);
+			}
+			finally {
+				busy.remove(Thread.currentThread());
+			}
+		});
 	}
 
 	/** Switched on in the settings, and the app knows its pages. */
 	List<PortalSettings> searchable() {
-		return portals.stream().filter(portal -> portal.enabled() && agents.containsKey(portal.name())).toList();
+		return portals.stream().filter(this::canSearch).toList();
+	}
+
+	boolean canSearch(PortalSettings portal) {
+		return portal.enabled() && !portal.isLinkedIn() && agents.containsKey(portal.name());
 	}
 
 	@PreDestroy
@@ -158,11 +175,16 @@ class PortalSearch {
 		for (Long runId : running.keySet()) {
 			// Atomic with the removal in run(), so that nothing is interrupted after its search has ended.
 			running.computeIfPresent(runId, (id, thread) -> {
-				stopped.put(id, reason);
-				thread.interrupt();
+				if (stopped.putIfAbsent(id, reason) == null) {
+					thread.interrupt();
+				}
 				return thread;
 			});
 		}
+	}
+
+	boolean isWorking(Thread thread) {
+		return busy.contains(thread);
 	}
 
 	private AgentRunner.Outcome run(PortalSettings portal, long runId) {
@@ -229,7 +251,7 @@ class PortalSearch {
 
 		private final PortalSettings portal;
 
-		private final PortalAgent agent;
+		private final PortalJobSearchAgent agent;
 
 		private final PortalTab tab;
 
@@ -244,7 +266,7 @@ class PortalSearch {
 
 		private int pagesRead;
 
-		Search(PortalSettings portal, PortalAgent agent, PortalTab tab, long runId, RunEvents events) {
+		Search(PortalSettings portal, PortalJobSearchAgent agent, PortalTab tab, long runId, RunEvents events) {
 			this.portal = portal;
 			this.agent = agent;
 			this.tab = tab;
@@ -337,7 +359,7 @@ class PortalSearch {
 			return unread.stream()
 				.filter(candidate -> candidate.points() >= WORTH_READING)
 				.sorted(Comparator.comparingInt(Candidate::points).reversed())
-				.filter(candidate -> readPerCompany.merge(JobFingerprint.company(candidate.job().company()), 1,
+				.filter(candidate -> candidate.job().company().equals(FoundJob.UNKNOWN_COMPANY) || readPerCompany.merge(JobFingerprint.company(candidate.job().company()), 1,
 						Integer::sum) <= MOST_PER_COMPANY)
 				.limit(portal.maxJobsRead())
 				.toList();
@@ -356,6 +378,9 @@ class PortalSearch {
 				return Optional.empty();
 			}
 			FoundJob full = job.with(details.get());
+			if (!full.fingerprint().equals(job.fingerprint())) {
+				postings.save(full);
+			}
 			postings.saveScore(candidate.id(), firstScorer.score(full, events));
 			postings.saveDetails(candidate.id(), details.get());
 			runs.count(runId, 0, 0, 1);

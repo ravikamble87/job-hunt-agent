@@ -36,3 +36,13 @@ Choices made while building, where the specification left room. Larger ones are 
 21. **After a restart, an unfinished run counts as failed at once** and can be resumed. Only one app can run at a time, because it takes the port first.
 22. **All seen jobs are stored, not only the good ones.** The duplicate check needs them. Lists show the good ones first.
 23. **"LinkedIn only ever sees one session" is a unique index**: one running agent per place. It also holds for work that is started by hand.
+
+## Job portals
+
+24. **Refreshing is uploading the same resume again.** It makes the profile fresh and changes no word in it. The headline is left alone. If the page already shows today's date, nothing is done.
+25. **The pages of a portal are described in `portals.yaml`**, so a new portal needs no code. Naukri keeps its own classes.
+26. **A decision about a job is an action.** The tick on the jobs page and "approve" on the actions page are the same row. Earlier ticks become proposals, because approved actions are also sent by the daily run.
+27. **An approved application goes out at once with "Approve all", and otherwise with the next daily run.**
+28. **BULK is applied one by one.** With one button for many jobs, nobody could tell which of them was sent.
+29. **The general applier answers no questions.** If a portal asks something, the job is left to the user. Only Naukri's questions are answered from the file.
+30. **Where applying means writing to a recruiter (Cutshort), the job is left to the user.**

@@ -4,6 +4,8 @@ import com.jobhuntagent.app.run.AgentStoppedException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -15,6 +17,7 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -37,6 +40,9 @@ abstract class PortalBrowserContractTest {
 		page("/form", 200, "<button id=go onclick='setTimeout(() => out.innerText = field.innerText, 100)'>Go</button>"
 				+ "<div id=field contenteditable=true>old</div><p id=out></p><i class=two>1</i><i class=two>2</i>"
 				+ "<button id=hidden style='display:none'>No</button>");
+		page("/upload", 200, "<input id=cv type=file style='display:none' onchange='out.innerText = \"Got \" + this.files[0].name'>"
+				+ "<button onclick='cv.click()'>Replace resume</button><a href='#' onclick='out.innerText = \"Saved\"'> Save </a>"
+				+ "<button>Save as (2.0)?</button><p id=out></p>");
 		page("/empty", 200, "<p>Nothing</p>");
 		page("/captcha", 200, "<p>Are you a human?</p>");
 		page("/refused", 403, "<p>No</p>");
@@ -77,6 +83,24 @@ abstract class PortalBrowserContractTest {
 			for (String selector : List.of(".two", "#hidden", "#missing")) {
 				assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.click(selector));
 			}
+		}
+	}
+
+	@Test
+	void uploadsAFileInBothWays(@TempDir Path folder) throws Exception {
+		Path file = Files.writeString(folder.resolve("cv.pdf"), "test");
+		try (ApplyTab tab = browser().openTabToApply(site)) {
+			tab.load(site + "/upload", "#cv");
+			tab.upload("#cv", file);
+			assertThat(tab.look().html()).contains("Got cv.pdf");
+			tab.clickButton("save");
+			assertThat(tab.look().html()).contains(">Saved<");
+			// Chrome does not report the same file a second time.
+			tab.uploadWithButton("Replace resume", Files.writeString(folder.resolve("new.pdf"), "test"));
+			assertThat(tab.look().html()).contains("Got new.pdf");
+			assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.uploadWithButton("save as (2.0)?", file));
+			assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.clickButton("Delete"));
+			assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.upload("#other", file));
 		}
 	}
 

@@ -65,6 +65,9 @@ class PortalControllerTest {
 	@MockitoBean
 	private JobPostings postings;
 
+	@MockitoBean
+	private ApplyActions actions;
+
 	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
 	private JobHuntSettings settings;
 
@@ -105,7 +108,7 @@ class PortalControllerTest {
 	@Test
 	void earlierDaysAndTheTimeLeft() throws Exception {
 		given(search.searchable()).willReturn(List.of(new PortalSettings("alpha", "https://alpha.example.com", true,
-				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null)));
+				List.of(ApplyMethod.QUICK), List.of("java"), 10, 30, 80, 15, null, "a[href*='/job']", null, null)));
 		given(runs.findLatest(MIDNIGHT)).willReturn(List.of(new AgentRun(3, null, "alpha", AgentType.PORTAL_SEARCH, AgentRunStatus.RUNNING, null, 30, 30,
 				4, 10, "Reading.", null, MIDNIGHT, null)));
 
@@ -119,8 +122,8 @@ class PortalControllerTest {
 
 	@Test
 	void remembersWhatTheUserDecided() throws Exception {
-		given(postings.decide(5, JobDecision.CHOSEN)).willReturn(true);
-		given(postings.decide(5, null)).willReturn(true);
+		given(actions.decide(5, JobDecision.CHOSEN)).willReturn(true);
+		given(actions.decide(5, null)).willReturn(true);
 
 		mockMvc.perform(post("/api/portals/jobs/5/decision?decision=CHOSEN").with(csrf())).andExpect(status().isNoContent());
 		mockMvc.perform(post("/api/portals/jobs/5/decision").with(csrf())).andExpect(status().isNoContent());

@@ -60,6 +60,17 @@ class ActionSchemaTest {
 	}
 
 	@Test
+	void everyChangeOfTheStatusIsRemembered() {
+		insertAction("APPLY", null);
+		jdbcClient.sql("UPDATE action SET status = 'FAILED', result = 'Closed.'").update();
+		jdbcClient.sql("UPDATE action SET result = 'Closed!'").update();
+
+		assertThat(jdbcClient.sql("SELECT status || coalesce(note, '') FROM action_history ORDER BY id").query(String.class).list())
+			.containsExactly("PROPOSED", "FAILEDClosed.");
+		assertThatExceptionOfType(DuplicateKeyException.class).isThrownBy(() -> insertAction("APPLY", null));
+	}
+
+	@Test
 	void contactsAreNeverDeleted() {
 		insertContact("a@example.com");
 
@@ -116,8 +127,8 @@ class ActionSchemaTest {
 
 	private long insertAction(String type, Long contact) {
 		return jdbcClient.sql("""
-				INSERT INTO action (type, contact_id, draft_text, created_at, updated_at)
-				VALUES (:type, CAST(:contact AS bigint), 'Hello', now(), now()) RETURNING id
+				INSERT INTO action (type, contact_id, draft_text, fingerprint, created_at, updated_at)
+				VALUES (:type, CAST(:contact AS bigint), 'Hello', CASE WHEN :type = 'APPLY' THEN 'acme|lead|pune' END, now(), now()) RETURNING id
 				""").param("type", type).param("contact", contact).query(Long.class).single();
 	}
 

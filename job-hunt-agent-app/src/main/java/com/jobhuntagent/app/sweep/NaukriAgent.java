@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 
 /** Naukri. Works without a sign-in. */
 @Component
-class NaukriAgent implements PortalAgent {
+class NaukriAgent implements PortalJobSearchAgent {
 
 	private static final int MAX_AGE_DAYS = 3;
 

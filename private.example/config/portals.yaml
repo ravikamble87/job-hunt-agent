@@ -10,18 +10,35 @@
 #   maxDelaySeconds: 90
 #   maxJobsRead: 15           the most job pages opened in one search, the best-looking first
 #   searchUrl:                for the general reader: the address of a search, with {query} in it
+#   jobLink: "a[href*='/job']"  for the general reader: the CSS selector of the links to jobs
+#   refresh:                  how to upload your resume again; without it the profile is not refreshed
+#     url:                    the page with the resume
+#     before: []              words on buttons to click first
+#     resumeInput:            the CSS selector of the file field, or
+#     resumeButton:           the words on the button that asks for a file
+#     after:                  the words on the button to save
+#     proof: []               what the page says afterwards; {dd-MM-yyyy} becomes the day of today
+#   apply:                    how to apply; without it the jobs of the portal are left to you
+#     button: Apply
+#     confirmation: application has been submitted
+#     alreadyApplied: Applied
 # The app never applies on a company's own site; such jobs are left to you.
 jobhunt:
   portals:
-    - {name: naukri, url: "https://www.naukri.com", applyMethods: [BULK, QUICK]}
-    - {name: foundit, url: "https://www.foundit.in", applyMethods: [BULK, QUICK], searchUrl: "https://www.foundit.in/srp/results?query={query}"}
-    - {name: indeed, url: "https://in.indeed.com", applyMethods: [EASY_APPLY], searchUrl: "https://in.indeed.com/jobs?q={query}&sort=date"}
-    - {name: hirist, url: "https://www.hirist.tech", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.hirist.tech/search/{query}"}
+    - {name: naukri, url: "https://www.naukri.com", applyMethods: [BULK, QUICK],
+       refresh: {url: "https://www.naukri.com/mnjuser/profile", resumeInput: "#attachCV", proof: ["Uploaded on {MMM dd, yyyy}", "Profile last updated - Today"]}}
+    - {name: foundit, url: "https://www.foundit.in", applyMethods: [BULK, QUICK], searchUrl: "https://www.foundit.in/srp/results?query={query}", jobLink: "a[href*='/job/']"}
+    - {name: indeed, url: "https://in.indeed.com", applyMethods: [EASY_APPLY], searchUrl: "https://in.indeed.com/jobs?q={query}&sort=date", jobLink: "a[data-jk]"}
+    - {name: hirist, url: "https://www.hirist.com", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.hirist.com/search/{query}-jobs?posting=3", jobLink: "a[href*='/j/']",
+       refresh: {url: "https://www.hirist.com/registration/addPersonalDetails", resumeInput: "input[type=file]", proof: ["Uploaded On: {dd-MM-yyyy}"]},
+       apply: {button: Apply, confirmation: application has been submitted successfully}}
     - {name: cutshort, url: "https://cutshort.io", applyMethods: [QUICK], searchUrl: "https://cutshort.io/jobs?search={query}"}
-    - {name: instahyre, url: "https://www.instahyre.com", applyMethods: [QUICK], searchUrl: "https://www.instahyre.com/search-jobs/?search={query}"}
-    - {name: wellfound, url: "https://wellfound.com", applyMethods: [QUICK], searchUrl: "https://wellfound.com/jobs?q={query}"}
+    - {name: instahyre, url: "https://www.instahyre.com", applyMethods: [QUICK], searchUrl: "https://www.instahyre.com/search-jobs/?search={query}",
+       refresh: {url: "https://www.instahyre.com/candidate/profile/", resumeInput: "#resume-input", proof: ["Last updated on {MMM d, yyyy}", "Last updated on {d MMM yyyy}", "Last updated on {d MMM, yyyy}", "Last updated on {dd-MM-yyyy}"]}}
+    - {name: wellfound, url: "https://wellfound.com", applyMethods: [QUICK], searchUrl: "https://wellfound.com/jobs?q={query}",
+       refresh: {url: "https://wellfound.com/profile/edit/resume", resumeInput: "input[type=file]", proof: ["Your resume has been updated!"]}}
     - {name: weekday, url: "https://www.weekday.works", applyMethods: [QUICK], searchUrl: "https://jobs.weekday.works/?q={query}"}
-    - {name: iimjobs, url: "https://www.iimjobs.com", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.iimjobs.com/search/{query}"}
+    - {name: iimjobs, url: "https://www.iimjobs.com", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.iimjobs.com/search/{query}-jobs?posting=3", jobLink: "a[href*='/j/']"}
     # LinkedIn is visited only by the LinkedIn agents. LinkedIn forbids automation and may restrict
     # your account; set enabled to false if you do not accept that.
     - {name: linkedin, url: "https://www.linkedin.com", applyMethods: [EASY_APPLY]}

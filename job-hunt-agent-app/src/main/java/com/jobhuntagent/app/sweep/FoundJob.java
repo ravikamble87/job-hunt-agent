@@ -11,6 +11,9 @@ import com.jobhuntagent.domain.PosterType;
 record FoundJob(String portal, String externalId, String url, String title, String company, String location,
 		String experience, String description, PosterType posterType, ApplyMethod applyMethod) {
 
+	/** Not every list of results says it; the page of the job does. */
+	static final String UNKNOWN_COMPANY = "Unknown company";
+
 	/** How the ledger and the verdicts call it. */
 	String subject() {
 		return "job:" + portal + ":" + externalId;
@@ -22,8 +25,13 @@ record FoundJob(String portal, String externalId, String url, String title, Stri
 
 	/** With the full text instead of the summary from the list of results. */
 	FoundJob with(JobDetails details) {
-		return new FoundJob(portal, externalId, url, title, company, location, experience, details.description(),
+		return new FoundJob(portal, externalId, url, orElse(details.title(), title), orElse(details.company(), company),
+				orElse(details.location(), location), experience, details.description(),
 				posterType, details.applyMethod());
+	}
+
+	private static String orElse(String better, String known) {
+		return (better != null) ? better : known;
 	}
 
 }

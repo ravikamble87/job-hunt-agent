@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /** Knows the pages of one portal. Everything that is the same for all portals is in {@link PortalSearch}. */
-interface PortalAgent {
+interface PortalJobSearchAgent {
 
 	/** The name of the portal in the settings. */
 	String portal();

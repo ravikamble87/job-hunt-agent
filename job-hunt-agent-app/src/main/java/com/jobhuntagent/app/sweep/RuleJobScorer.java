@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 
 /** Looks for the words of the settings. Free, instant, and the same every time. */
 @Component
-class RuleJobScorer implements JobScorer {
+class RuleJobScorer implements JobMatchScorer {
 
 	/** The most a job can get without the words of a required criterion. */
 	private static final int WITHOUT_REQUIRED = 3;

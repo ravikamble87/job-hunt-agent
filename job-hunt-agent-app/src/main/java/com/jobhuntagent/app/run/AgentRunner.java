@@ -45,7 +45,7 @@ public class AgentRunner {
 
 	private final Clock clock;
 
-	AgentRunner(AgentRuns runs, Clock clock) {
+	public AgentRunner(AgentRuns runs, Clock clock) {
 		this.runs = runs;
 		this.clock = clock;
 	}

@@ -14,8 +14,8 @@ import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** What every {@link JobScorer} has to do. */
-abstract class JobScorerContractTest {
+/** What every {@link JobMatchScorer} has to do. */
+abstract class JobMatchScorerContractTest {
 
 	static final ScoringSettings SETTINGS = new ScoringSettings(12, 6, 8,
 			List.of(new Criterion("level", 3, null, true, false, List.of("Lead", "Architect")),
@@ -31,7 +31,7 @@ abstract class JobScorerContractTest {
 
 	static final String PERFECT = "Java, Spring, Kafka and K8s for the banking GCC of Globex";
 
-	abstract JobScorer scorer();
+	abstract JobMatchScorer scorer();
 
 	@Test
 	void aPerfectJobScoresHigherThanAnUnrelatedOne() throws Exception {

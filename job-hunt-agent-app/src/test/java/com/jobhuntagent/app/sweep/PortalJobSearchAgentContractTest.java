@@ -9,12 +9,12 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-/** What every {@link PortalAgent} has to do. The pages are invented, but built like the real ones. */
-abstract class PortalAgentContractTest {
+/** What every {@link PortalJobSearchAgent} has to do. The pages are invented, but built like the real ones. */
+abstract class PortalJobSearchAgentContractTest {
 
 	static final String PORTAL = "https://www.portal.example.com";
 
-	abstract PortalAgent agent();
+	abstract PortalJobSearchAgent agent();
 
 	/** A page with at least two jobs, the first one with an id, link, title and company. */
 	abstract String results();

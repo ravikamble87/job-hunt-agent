@@ -7,7 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class NaukriAgentContractTest extends PortalAgentContractTest {
+class NaukriAgentContractTest extends PortalJobSearchAgentContractTest {
 
 	private static final String RESULTS = """
 			<div class="srp-jobtuple-wrapper" data-job-id="101"><h2><a class="title " href="/job-listings-java-lead-101">Java Lead</a></h2>
@@ -27,10 +27,10 @@ class NaukriAgentContractTest extends PortalAgentContractTest {
 			<button id="%s">Apply</button>
 			""";
 
-	private final NaukriAgent agent = new NaukriAgent(JsonMapper.builder().build(), JobScorerContractTest.SETTINGS);
+	private final NaukriAgent agent = new NaukriAgent(JsonMapper.builder().build(), JobMatchScorerContractTest.SETTINGS);
 
 	@Override
-	PortalAgent agent() {
+	PortalJobSearchAgent agent() {
 		return agent;
 	}
 
