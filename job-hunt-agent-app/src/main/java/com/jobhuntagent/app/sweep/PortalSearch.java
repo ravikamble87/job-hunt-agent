@@ -70,6 +70,8 @@ class PortalSearch {
 
 	private final JobScorer scorer;
 
+	private final TrackerCopy trackerCopy;
+
 	private final List<PortalSettings> portals;
 
 	private final Clock clock;
@@ -87,20 +89,22 @@ class PortalSearch {
 
 	@Autowired
 	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, PortalRuns runs, JobPostings postings,
-			RuleJobScorer firstScorer, JobScorer scorer, JobHuntSettings settings, Clock clock) {
-		this(agents, browser, runs, postings, firstScorer, scorer, settings.portals(), settings.run().maxParallelPortals(),
-				clock, Thread::sleep);
+			RuleJobScorer firstScorer, JobScorer scorer, TrackerCopy trackerCopy, JobHuntSettings settings,
+			Clock clock) {
+		this(agents, browser, runs, postings, firstScorer, scorer, trackerCopy, settings.portals(),
+				settings.run().maxParallelPortals(), clock, Thread::sleep);
 	}
 
 	PortalSearch(List<PortalAgent> agents, PortalBrowser browser, PortalRuns runs, JobPostings postings,
-			RuleJobScorer firstScorer, JobScorer scorer, List<PortalSettings> portals, int maxParallel, Clock clock,
-			Pause pause) {
+			RuleJobScorer firstScorer, JobScorer scorer, TrackerCopy trackerCopy, List<PortalSettings> portals,
+			int maxParallel, Clock clock, Pause pause) {
 		this.agents = agents.stream().collect(Collectors.toMap(PortalAgent::portal, Function.identity()));
 		this.browser = browser;
 		this.runs = runs;
 		this.postings = postings;
 		this.firstScorer = firstScorer;
 		this.scorer = scorer;
+		this.trackerCopy = trackerCopy;
 		this.portals = portals;
 		this.places = new Semaphore(maxParallel);
 		this.clock = clock;
@@ -178,6 +182,10 @@ class PortalSearch {
 		if (stoppedByUser.remove(runId) && status != PortalRunStatus.DONE) {
 			status = PortalRunStatus.STOPPED;
 			message = "You stopped the search.";
+		}
+		// Not after a failure: the app may be closing.
+		if (status != PortalRunStatus.FAILED) {
+			trackerCopy.writeAfterRun(runs.events(runId));
 		}
 		end(runId, status, message);
 	}

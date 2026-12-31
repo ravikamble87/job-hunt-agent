@@ -73,6 +73,8 @@ class PortalApply {
 
 	private final ScreeningAnswers answers;
 
+	private final TrackerCopy trackerCopy;
+
 	private final List<PortalSettings> portals;
 
 	private final JobHuntSettings.Apply settings;
@@ -89,14 +91,14 @@ class PortalApply {
 	@Autowired
 	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, PortalRuns runs, JobPostings postings,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
-			JobHuntSettings settings, Clock clock) {
-		this(appliers, browser, runs, postings, claims, caps, appliedElsewhere, answers, settings.portals(),
-				settings.apply(), clock, (stop, length) -> stop.await(length.toMillis(), TimeUnit.MILLISECONDS));
+			TrackerCopy trackerCopy, JobHuntSettings settings, Clock clock) {
+		this(appliers, browser, runs, postings, claims, caps, appliedElsewhere, answers, trackerCopy,
+				settings.portals(), settings.apply(), clock, (stop, length) -> stop.await(length.toMillis(), TimeUnit.MILLISECONDS));
 	}
 
 	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, PortalRuns runs, JobPostings postings,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
-			List<PortalSettings> portals, JobHuntSettings.Apply settings, Clock clock, Pause pause) {
+			TrackerCopy trackerCopy, List<PortalSettings> portals, JobHuntSettings.Apply settings, Clock clock, Pause pause) {
 		this.appliers = appliers.stream().collect(Collectors.toMap(PortalApplier::portal, Function.identity()));
 		this.browser = browser;
 		this.runs = runs;
@@ -105,6 +107,7 @@ class PortalApply {
 		this.caps = caps;
 		this.appliedElsewhere = appliedElsewhere;
 		this.answers = answers;
+		this.trackerCopy = trackerCopy;
 		this.portals = portals;
 		this.settings = settings;
 		this.clock = clock;
@@ -181,6 +184,10 @@ class PortalApply {
 			message = "Something went wrong. The log file of the app has the details.";
 		}
 		stops.remove(runId);
+		// Not after a failure: the app may be closing.
+		if (status != PortalRunStatus.FAILED) {
+			trackerCopy.writeAfterRun(runs.events(runId));
+		}
 		try {
 			if (status != PortalRunStatus.DONE) {
 				runs.problem(runId, message);

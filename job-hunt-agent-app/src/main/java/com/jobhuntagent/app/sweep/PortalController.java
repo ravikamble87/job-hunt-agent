@@ -11,8 +11,12 @@ import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.app.sweep.PortalRuns.PortalRun;
 import com.jobhuntagent.domain.JobDecision;
 import com.jobhuntagent.domain.PortalRunStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +36,8 @@ class PortalController {
 			List<JobView> jobs) {
 	}
 
+	private static final Logger log = LoggerFactory.getLogger(PortalController.class);
+
 	private static final int SECONDS_TO_LOAD = 5;
 
 	private final PortalSearch search;
@@ -44,12 +50,15 @@ class PortalController {
 
 	private final JobPostings postings;
 
+	private final TrackerCopy trackerCopy;
+
 	private final Clock clock;
 
 	private final int goodFrom;
 
 	PortalController(PortalSearch search, PortalApply apply, ApplicationClaims claims, PortalRuns runs,
-			JobPostings postings, Clock clock, JobHuntSettings settings) {
+			JobPostings postings, TrackerCopy trackerCopy, Clock clock, JobHuntSettings settings) {
+		this.trackerCopy = trackerCopy;
 		this.apply = apply;
 		this.claims = claims;
 		this.goodFrom = settings.apply().minMatchScore();
@@ -105,6 +114,21 @@ class PortalController {
 		JobPostings.Origin job = postings.findOrigin(id)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 		claims.settle(id, job.portal(), job.fingerprint(), sent);
+	}
+
+	record CopyWritten(String file) {
+	}
+
+	/** The app also writes one after each run on a portal. */
+	@PostMapping("/tracker-copy")
+	CopyWritten writeTrackerCopy() throws TrackerCopy.NotWrittenException {
+		return new CopyWritten(trackerCopy.write().toString());
+	}
+
+	@ExceptionHandler
+	ProblemDetail handle(TrackerCopy.NotWrittenException ex) {
+		log.warn("The tracker copy was not written", ex);
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
 	}
 
 	private Integer minutesLeft(List<PortalRun> latest) {

@@ -23,6 +23,7 @@ import com.jobhuntagent.app.sweep.ApplicationClaims.Reservation;
 import com.jobhuntagent.app.sweep.ApplicationClaims.Reserved;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.AppliedBy;
+import com.jobhuntagent.domain.ClaimStatus;
 import com.jobhuntagent.domain.PosterType;
 import com.jobhuntagent.domain.ScoredBy;
 import org.junit.jupiter.api.AfterEach;
@@ -192,6 +193,20 @@ class ApplicationClaimsTest {
 
 		assertThat(reserve(job, 5, 0)).isEqualTo(new Refused("already applied via beta on 2026-11-20"));
 		assertThat(caps.used(TODAY, "apply:total")).isZero();
+	}
+
+	@Test
+	void theListHasApplicationsWithAndWithoutAPosting() {
+		FoundJob job = job("alpha", "1", "Senior Java Lead");
+		reserve(job, 5, 0);
+		claims.recordApplied(null, "beta", JobFingerprint.of("Initech Ltd", "Java Architect", "Pune"),
+				LocalDate.of(2026, 11, 20), AppliedBy.IMPORT);
+
+		assertThat(claims.findAll()).containsExactly(
+				new ApplicationClaims.Application(TODAY, "Globex", "Senior Java Lead", "alpha", ClaimStatus.RESERVED,
+						AppliedBy.AGENT, job.url()),
+				new ApplicationClaims.Application(LocalDate.of(2026, 11, 20), "initech", "architect java", "beta",
+						ClaimStatus.APPLIED, AppliedBy.IMPORT, null));
 	}
 
 	@Test
