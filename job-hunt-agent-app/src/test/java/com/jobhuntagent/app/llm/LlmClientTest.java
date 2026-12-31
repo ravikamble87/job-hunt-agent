@@ -276,7 +276,7 @@ class LlmClientTest {
 
 	private LlmClient client(int dailyCap) {
 		LlmSettings settings = new LlmSettings(new LlmSettings.Pinned(null, null, null, null, null),
-				new LlmSettings.Claude(true, "unused", "sonnet", dailyCap, BigDecimal.ONE, Duration.ofSeconds(1)),
+				new LlmSettings.Claude(true, "unused", "sonnet", dailyCap, BigDecimal.ONE, Duration.ofSeconds(1), Duration.ofSeconds(1)),
 				new LlmSettings.Ollama("http://unused", "qwen", "llama"), new LlmSettings.Gemini(false, null, "gemini"));
 		CostSettings cost = new CostSettings(new BigDecimal("1000"), true, new BigDecimal("85"));
 		Clock clock = new Clock() {

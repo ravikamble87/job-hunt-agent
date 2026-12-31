@@ -94,7 +94,7 @@ class ScorecardModelRouterTest extends ModelRouterContractTest {
 
 	private ModelRouter router(Model pinned, boolean claudeCostsMoney) {
 		LlmSettings settings = new LlmSettings(new LlmSettings.Pinned(null, null, null, pinned, pinned),
-				new LlmSettings.Claude(true, "unused", "sonnet", 40, BigDecimal.ONE, Duration.ofSeconds(1)),
+				new LlmSettings.Claude(true, "unused", "sonnet", 40, BigDecimal.ONE, Duration.ofSeconds(1), Duration.ofSeconds(1)),
 				new LlmSettings.Ollama("http://unused", "qwen", "llama"), new LlmSettings.Gemini(false, null, "gemini"));
 		return new ScorecardModelRouter(List.of(gateway(LlmProvider.OLLAMA, true, false),
 				gateway(LlmProvider.GEMINI, false, false), gateway(LlmProvider.CLAUDE, true, claudeCostsMoney)), settings,

@@ -17,7 +17,7 @@ final class PortalGate {
 			Pattern.CASE_INSENSITIVE);
 
 	/** Whole parts of the path only: "/jobs-login-systems-lead" is a job. */
-	private static final Pattern LOGIN_PATH = Pattern.compile("/(n?login|sign-?in|authenticate|checkpoint)(/|$)",
+	private static final Pattern LOGIN_PATH = Pattern.compile("/(n?login|sign-?in|authenticate|checkpoint|authwall|uas)(/|$)",
 			Pattern.CASE_INSENSITIVE);
 
 	private static final Pattern ONE_TIME_PASSWORD = Pattern.compile("\\b(otp|one[- ]time password|verification code)\\b",

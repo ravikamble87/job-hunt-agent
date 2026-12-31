@@ -18,6 +18,12 @@ explained in `private.example/config/portals.yaml`.
 - **Indeed is not refreshed** because its page has not accepted a file from a program so far.
 - **Foundit is not refreshed** because its page does not say that an upload has worked, so it could not be verified.
 
+## LinkedIn
+
+LinkedIn forbids automation and may restrict an account. The agents read slowly and stop at the first warning, but the risk
+stays. To switch them off, set `enabled: false` at `linkedin` in `portals.yaml`. If a page is not understood, repair the
+selectors in `LinkedInPages`; nothing else knows them.
+
 ## Adding or repairing a portal
 
 1. Open the portal in the profile of the app: `.\scripts\sign-in.ps1 <name>`.

@@ -29,6 +29,7 @@ import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
 import com.jobhuntagent.domain.AgentType;
+import com.jobhuntagent.domain.JobSource;
 import com.jobhuntagent.domain.AgentRunStatus;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -134,7 +135,7 @@ class PortalSearch {
 		for (PortalSettings portal : searchable()) {
 			runs.start(portal.name(), AgentType.PORTAL_SEARCH, null).ifPresent(runId -> {
 				started.add(portal.name());
-				executor.execute(() -> run(portal, runId));
+				executor.execute(() -> run(portal, runId, null));
 			});
 		}
 		return started;
@@ -148,7 +149,7 @@ class PortalSearch {
 		return runs.start(portal.name(), AgentType.PORTAL_SEARCH, dailyRunId).map(runId -> {
 			busy.add(Thread.currentThread());
 			try {
-				return run(portal, runId);
+				return run(portal, runId, dailyRunId);
 			}
 			finally {
 				busy.remove(Thread.currentThread());
@@ -187,7 +188,7 @@ class PortalSearch {
 		return busy.contains(thread);
 	}
 
-	private AgentRunner.Outcome run(PortalSettings portal, long runId) {
+	private AgentRunner.Outcome run(PortalSettings portal, long runId, Long dailyRunId) {
 		running.put(runId, Thread.currentThread());
 		AgentRunStatus status;
 		String message;
@@ -195,7 +196,7 @@ class PortalSearch {
 			runs.activity(runId, "Waiting for another website to finish.", null);
 			places.acquire();
 			try (PortalTab tab = browser.openTab(portal.url())) {
-				new Search(portal, agents.get(portal.name()), tab, runId, runs.events(runId)).run();
+				new Search(portal, agents.get(portal.name()), tab, runId, dailyRunId, runs.events(runId)).run();
 				status = AgentRunStatus.DONE;
 				// The page shows the numbers.
 				message = null;
@@ -257,6 +258,8 @@ class PortalSearch {
 
 		private final long runId;
 
+		private final Long dailyRunId;
+
 		private final RunEvents events;
 
 		private int unreadable;
@@ -266,7 +269,9 @@ class PortalSearch {
 
 		private int pagesRead;
 
-		Search(PortalSettings portal, PortalJobSearchAgent agent, PortalTab tab, long runId, RunEvents events) {
+		Search(PortalSettings portal, PortalJobSearchAgent agent, PortalTab tab, long runId, Long dailyRunId,
+				RunEvents events) {
+			this.dailyRunId = dailyRunId;
 			this.portal = portal;
 			this.agent = agent;
 			this.tab = tab;
@@ -342,7 +347,7 @@ class PortalSearch {
 			Map<String, Integer> readPerCompany = new HashMap<>();
 			int isNew = 0;
 			for (FoundJob job : found.values()) {
-				JobPostings.Saved saved = postings.save(job);
+				JobPostings.Saved saved = postings.save(job, JobSource.PORTAL, dailyRunId);
 				isNew += saved.isNew() ? 1 : 0;
 				if (saved.read()) {
 					readPerCompany.merge(JobFingerprint.company(job.company()), 1, Integer::sum);
@@ -379,7 +384,7 @@ class PortalSearch {
 			}
 			FoundJob full = job.with(details.get());
 			if (!full.fingerprint().equals(job.fingerprint())) {
-				postings.save(full);
+				postings.save(full, JobSource.PORTAL, dailyRunId);
 			}
 			postings.saveScore(candidate.id(), firstScorer.score(full, events));
 			postings.saveDetails(candidate.id(), details.get());

@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -53,7 +54,9 @@ class ClaudeCliGateway implements LlmGateway {
 
 	@Override
 	public LlmReply call(String model, LlmRequest request) throws LlmException, InterruptedException {
-		return parse(run(arguments(model, request), request.prompt()), request.jsonSchema() != null);
+		// Looking things up takes many steps.
+		Duration timeout = request.tools().isEmpty() ? settings.timeout() : settings.researchTimeout();
+		return parse(run(arguments(model, request), request.prompt(), timeout), request.jsonSchema() != null);
 	}
 
 	/**
@@ -77,7 +80,7 @@ class ClaudeCliGateway implements LlmGateway {
 		return arguments;
 	}
 
-	private String run(List<String> arguments, String prompt) throws LlmException, InterruptedException {
+	private String run(List<String> arguments, String prompt, Duration timeout) throws LlmException, InterruptedException {
 		List<String> line = new ArrayList<>(command);
 		arguments.forEach(argument -> line.add(WINDOWS ? escapeQuotes(argument) : argument));
 		ProcessBuilder builder = new ProcessBuilder(line).directory(workFolder.toFile())
@@ -96,9 +99,9 @@ class ClaudeCliGateway implements LlmGateway {
 			// Read while writing: a full pipe on one side would otherwise block both programs.
 			CompletableFuture<String> output = readAsync(process.getInputStream());
 			send(process, prompt);
-			if (!process.waitFor(settings.timeout().toMillis(), TimeUnit.MILLISECONDS)) {
+			if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
 				throw new LlmException(LlmOutcome.FAILED,
-						"Claude did not answer within " + settings.timeout().toSeconds() + " seconds.");
+						"Claude did not answer within " + timeout.toSeconds() + " seconds.");
 			}
 			return output.join();
 		}

@@ -31,7 +31,7 @@ class ClaudeCliGatewayContractTest extends LlmGatewayContractTest {
 	private LlmGateway gateway(String situation, Duration timeout) {
 		return new ClaudeCliGateway(List.of(JAVA, "-cp", System.getProperty("java.class.path"),
 				FakeClaude.class.getName(), situation),
-				new LlmSettings.Claude(true, "unused", "sonnet", 40, new BigDecimal("0.50"), timeout), folder.resolve("work"), JSON);
+				new LlmSettings.Claude(true, "unused", "sonnet", 40, new BigDecimal("0.50"), timeout, timeout), folder.resolve("work"), JSON);
 	}
 
 	@Test
@@ -43,7 +43,7 @@ class ClaudeCliGatewayContractTest extends LlmGatewayContractTest {
 	@Test
 	void aMissingProgramIsExplained() {
 		LlmGateway missing = new ClaudeCliGateway(List.of("no-such-program"),
-				new LlmSettings.Claude(true, "unused", "sonnet", 40, BigDecimal.ONE, Duration.ofSeconds(5)), folder, JSON);
+				new LlmSettings.Claude(true, "unused", "sonnet", 40, BigDecimal.ONE, Duration.ofSeconds(5), Duration.ofSeconds(5)), folder, JSON);
 
 		assertThatExceptionOfType(LlmException.class)
 			.isThrownBy(() -> missing.call("m", LlmRequest.text(LlmTask.DRAFT, "Hi")))

@@ -7,7 +7,7 @@ import com.jobhuntagent.app.run.AgentStoppedException;
  * A tab that can also click and type. A type of its own, so that the compiler makes sure
  * that searching can only read.
  */
-interface ApplyTab extends PortalTab {
+public interface ApplyTab extends PortalTab {
 
 	/** The page as it is right now. */
 	LoadedPage look() throws AgentStoppedException, InterruptedException;

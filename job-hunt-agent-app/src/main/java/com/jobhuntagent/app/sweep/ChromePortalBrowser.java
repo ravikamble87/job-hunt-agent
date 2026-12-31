@@ -253,6 +253,17 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 
 		@Override
+		public LoadedPage scroll() throws AgentStoppedException, InterruptedException {
+			return onThread(() -> {
+				page.mouse().wheel(0, 1600);
+				// Pages with an area of their own to scroll do not follow the wheel.
+				page.evaluate("window.scrollBy(0, 1600)");
+				page.waitForTimeout(1500);
+				return check(200, true);
+			});
+		}
+
+		@Override
 		public void click(String selector) throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
 				only(selector).click(new Locator.ClickOptions().setTimeout(elementTimeoutMs));

@@ -34,3 +34,11 @@
 - V15 moves decisions from `job_posting` to `action`. A unique index on the fingerprint makes "one application per job" hold across portals and threads, and a trigger writes the history.
 - **Problem:** a button was not found in Chrome. **Cause:** Playwright hands a Java pattern to JavaScript, which does not know `\Q...\E`. **Fix:** the special characters are escaped one by one.
 - **Stopping:** each worker is interrupted at most once, because a second interrupt could hit it while it stores how it ended, and the portal would stay "busy". An application that is being sent is never interrupted.
+
+## M5: LinkedIn and target companies
+
+- `LinkedInPages` holds every address and selector of LinkedIn, `LinkedInBrowser` every visit, with pauses of 45 to 120 seconds. All of it needs live tuning.
+- One session at a time comes from the database: each LinkedIn agent runs at the place `linkedin`, and an index allows one running agent per place.
+- After a warning page the phase does not visit LinkedIn again, but still writes drafts about what was saved.
+- `OutreachPlanner.plan` is a pure function, so the one-contact rule is tested without a browser or a model. A unique constraint on `action_job` keeps it under parallel load.
+- Drafts are checked by rules (length, numbers, forbidden claims, the role is named) and by a second model.

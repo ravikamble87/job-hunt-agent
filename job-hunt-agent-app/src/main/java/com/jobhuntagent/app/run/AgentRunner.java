@@ -24,6 +24,8 @@ public class AgentRunner {
 
 	public static final String FILES = "files";
 
+	public static final String DRAFTS = "drafts";
+
 	private static final Logger log = LoggerFactory.getLogger(AgentRunner.class);
 
 	public interface Work {

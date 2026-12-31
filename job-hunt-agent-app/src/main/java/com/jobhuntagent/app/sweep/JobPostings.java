@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.domain.ClaimStatus;
 import com.jobhuntagent.domain.JobDecision;
+import com.jobhuntagent.domain.JobSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,10 +23,10 @@ import org.springframework.stereotype.Repository;
 
 /** The jobs found on the portals. */
 @Repository
-class JobPostings {
+public class JobPostings {
 
 	/** {@code isNew} is false if an earlier search had already found the posting; {@code read} if its page was read. */
-	record Saved(long id, boolean isNew, boolean read) {
+	public record Saved(long id, boolean isNew, boolean read) {
 	}
 
 	record Match(long id, JobFingerprint fingerprint) {
@@ -48,11 +49,17 @@ class JobPostings {
 
 	/** Stores a posting from a list of results. What was read from its own page is kept. */
 	Saved save(FoundJob job) {
+		return save(job, JobSource.PORTAL, null);
+	}
+
+	/** {@code runId} is null outside of the daily run. Where a job was found first stays. */
+	public Saved save(FoundJob job, JobSource source, Long runId) {
 		return jdbcClient.sql("""
 				INSERT INTO job_posting AS p (portal, external_id, url, title, company, location, experience,
-				    description, poster_type, apply_method, fingerprint, first_seen_at, last_seen_at)
+				    description, poster_type, apply_method, fingerprint, first_seen_at, last_seen_at,
+				    source, run_id, work_mode)
 				VALUES (:portal, :externalId, :url, :title, :company, :location, :experience, :description,
-				    :posterType, :applyMethod, :fingerprint, :now, :now)
+				    :posterType, :applyMethod, :fingerprint, :now, :now, :source, CAST(:runId AS bigint), :workMode)
 				ON CONFLICT (portal, external_id) DO UPDATE
 				SET url = EXCLUDED.url,
 				    title = CASE WHEN EXCLUDED.company = :unknown THEN p.title ELSE EXCLUDED.title END,
@@ -61,9 +68,13 @@ class JobPostings {
 				    description = COALESCE(EXCLUDED.description, p.description),
 				    poster_type = EXCLUDED.poster_type, apply_method = COALESCE(EXCLUDED.apply_method, p.apply_method),
 				    fingerprint = CASE WHEN EXCLUDED.company = :unknown THEN p.fingerprint ELSE EXCLUDED.fingerprint END,
-				    last_seen_at = EXCLUDED.last_seen_at
+				    last_seen_at = EXCLUDED.last_seen_at,
+				    work_mode = COALESCE(EXCLUDED.work_mode, p.work_mode)
 				RETURNING id, xmax = 0 AS is_new, details_read_at IS NOT NULL AS read
 				""") // xmax is 0 only for a row that was inserted and not updated.
+			.param("source", source.name())
+			.param("runId", runId)
+			.param("workMode", (job.workMode() != null) ? job.workMode().name() : null)
 			.param("unknown", FoundJob.UNKNOWN_COMPANY)
 			.param("portal", job.portal())
 			.param("externalId", job.externalId())
@@ -81,7 +92,7 @@ class JobPostings {
 			.single();
 	}
 
-	void saveDetails(long id, JobDetails details) {
+	public void saveDetails(long id, JobDetails details) {
 		jdbcClient.sql("""
 				UPDATE job_posting
 				SET description = :description, apply_here = :applyHere, apply_method = :applyMethod, details_read_at = :now
@@ -193,7 +204,7 @@ class JobPostings {
 		return (text != null && text.length() > length) ? text.substring(0, length) : text;
 	}
 
-	void saveScore(long id, JobScore score) {
+	public void saveScore(long id, JobScore score) {
 		jdbcClient.sql("""
 				UPDATE job_posting
 				SET score = :score, score_reasons = CAST(:reasons AS jsonb), scored_by = :scoredBy WHERE id = :id

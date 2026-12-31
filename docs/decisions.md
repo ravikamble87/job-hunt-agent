@@ -46,3 +46,15 @@ Choices made while building, where the specification left room. Larger ones are 
 28. **BULK is applied one by one.** With one button for many jobs, nobody could tell which of them was sent.
 29. **The general applier answers no questions.** If a portal asks something, the job is left to the user. Only Naukri's questions are answered from the file.
 30. **Where applying means writing to a recruiter (Cutshort), the job is left to the user.**
+
+## LinkedIn and target companies
+
+31. **A hiring post becomes a job** with the source LINKEDIN_POST, so that scoring, the duplicate check and the export treat all jobs alike. Without a named company it is stored as "Posted by <author>".
+32. **Rules read most posts, a model the rest.** An e-mail address or link in a post is copied by a rule, never by a model.
+33. **AI Accelerator 0 is run only as a search for companies.** Its other steps need a mailbox, files or LinkedIn, which that model does not get. The accelerators it names are sent along. Every company needs a source on the web.
+34. **At most `maxCompaniesPerRun` companies per day are looked up on LinkedIn**, each at most once a week.
+35. **People are also looked for where a good job has no contact yet**, wherever the job was found.
+36. **How a person is reached:** a message if they are connected, else an e-mail to an address that was seen, else an invitation. A guessed address is never used.
+37. **If a company has more jobs than contacts, but more than one contact, each contact gets one job** and the other jobs wait. The combined message is only for the single contact.
+38. **Without an AI there is a standard text**, marked as such, so that the user can edit it.
+39. **LinkedIn's Easy Apply is not automated.** These jobs are left to the user.

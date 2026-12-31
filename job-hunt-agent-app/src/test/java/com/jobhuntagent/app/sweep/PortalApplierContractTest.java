@@ -131,6 +131,11 @@ abstract class PortalApplierContractTest {
 		}
 
 		@Override
+		public LoadedPage scroll() {
+			return look();
+		}
+
+		@Override
 		public LoadedPage look() {
 			return new LoadedPage(URL, pages.get(current), true);
 		}

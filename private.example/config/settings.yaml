@@ -108,6 +108,8 @@ jobhunt:
       # One call stops when its estimated cost reaches this.
       maxBudgetUsdPerCall: 0.5
       timeout: 5m
+      # For questions that need the web, such as the search for target companies.
+      researchTimeout: 12m
     gemini:
       # Free tier; also needs models.gemini.apiKey in secrets.yaml. Google may use what is sent to it.
       enabled: false

@@ -14,7 +14,7 @@ import java.util.TreeSet;
  * which portals write them differently. Readable text and not a hash, so that a wrong match
  * can be understood by looking at it.
  */
-record JobFingerprint(String value) {
+public record JobFingerprint(String value) {
 
 	/** Dropped only at the end of a company name, where they say nothing about which company it is. */
 	private static final Set<String> COMPANY_ENDINGS = Set.of("pvt", "private", "ltd", "limited", "llp", "llc", "inc",
@@ -38,7 +38,7 @@ record JobFingerprint(String value) {
 	}
 
 	/** Also used alone, to recognize two jobs of one company. */
-	static String company(String company) {
+	public static String company(String company) {
 		// Brackets hold a department or a former name; without anything else they are the name.
 		List<String> words = words(withoutBrackets(company));
 		if (words.isEmpty()) {

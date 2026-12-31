@@ -72,6 +72,11 @@ abstract class PortalJobSearchAgentContractTest {
 		}
 
 		@Override
+		public LoadedPage scroll() {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
 		public void close() {
 		}
 

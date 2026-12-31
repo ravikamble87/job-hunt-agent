@@ -43,7 +43,7 @@ class LlmGatewaySmokeTest {
 		assumeTrue(claudeIsSignedIn(), "Claude is not installed or not signed in");
 
 		assertAnswers(new ClaudeCliGateway(List.of("claude"),
-				new LlmSettings.Claude(true, "claude", "sonnet", 1, new BigDecimal("0.10"), Duration.ofSeconds(60)), folder,
+				new LlmSettings.Claude(true, "claude", "sonnet", 1, new BigDecimal("0.10"), Duration.ofSeconds(60), Duration.ofSeconds(60)), folder,
 				JSON), "haiku");
 	}
 

@@ -3,7 +3,7 @@ package com.jobhuntagent.app.sweep;
 import com.jobhuntagent.app.run.AgentStoppedException;
 
 /** For one thread at a time, like a person working in one tab. */
-interface PortalTab extends AutoCloseable {
+public interface PortalTab extends AutoCloseable {
 
 	/**
 	 * Opens a page and waits a while for an element that matches the CSS selector
@@ -12,6 +12,9 @@ interface PortalTab extends AutoCloseable {
 	 * Nobody tries to get around these.
 	 */
 	LoadedPage load(String url, String expected) throws AgentStoppedException, InterruptedException;
+
+	/** Moves down on the open page, so that it loads more, and returns the page. */
+	LoadedPage scroll() throws AgentStoppedException, InterruptedException;
 
 	@Override
 	void close();

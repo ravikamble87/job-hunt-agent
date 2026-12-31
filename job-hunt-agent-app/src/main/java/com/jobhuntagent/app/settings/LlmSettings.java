@@ -49,7 +49,8 @@ public record LlmSettings(@Valid @DefaultValue Pinned pinned, @Valid @DefaultVal
 	public record Claude(@DefaultValue("true") boolean enabled, @DefaultValue("claude") @NotBlank String command,
 			@DefaultValue("sonnet") @NotBlank String model, @DefaultValue("40") @Min(0) int dailyCallCap,
 			@DefaultValue("0.5") @NotNull @Positive BigDecimal maxBudgetUsdPerCall,
-			@DefaultValue("5m") @NotNull Duration timeout) {
+			@DefaultValue("5m") @NotNull Duration timeout,
+			@DefaultValue("12m") @NotNull Duration researchTimeout) {
 	}
 
 	/** The verifier checks what the primary model and Claude wrote, so it should be another model. */
