@@ -42,3 +42,12 @@
 - After a warning page the phase does not visit LinkedIn again, but still writes drafts about what was saved.
 - `OutreachPlanner.plan` is a pure function, so the one-contact rule is tested without a browser or a model. A unique constraint on `action_job` keeps it under parallel load.
 - Drafts are checked by rules (length, numbers, forbidden claims, the role is named) and by a second model.
+
+## M6: actions, sending, closing and the export
+
+- `ActionBoard` holds every decision of the user. Each statement names the states it is allowed from, so a click cannot change a message that is just going out.
+- `Outbox.take` uses a place of the daily limit and takes an approved message in one transaction. It is the only way to a message, so nothing unapproved can be sent.
+- The senders know three results: sent, not sent for certain, unclear. Only "not sent" gives the place of the limit back.
+- Gmail: the permission is separate from the login. The token is in `private/config/gmail-token.json`, and only the mailbox of the settings is accepted.
+- `TrackerExporter` replaces `TrackerCopy`. It fills the tracker of the user as a form and finds columns by their headings.
+- `action`, `contact` and `job_posting` rows are archived, never deleted.

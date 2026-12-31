@@ -116,7 +116,7 @@ public class JobPostings {
 				    CASE a.status WHEN 'FAILED' THEN a.result END AS manual_reason
 				FROM job_posting p LEFT JOIN application_claim c ON c.fingerprint = p.fingerprint
 				    LEFT JOIN action a ON a.type = 'APPLY' AND a.fingerprint = p.fingerprint
-				WHERE p.last_seen_at >= :since ORDER BY p.score DESC NULLS LAST, read DESC, p.id DESC LIMIT 500
+				WHERE p.last_seen_at >= :since AND p.archived_at IS NULL ORDER BY p.score DESC NULLS LAST, read DESC, p.id DESC LIMIT 500
 				""")
 			.param("since", since.atOffset(ZoneOffset.UTC))
 			.query((rs, rowNum) -> new JobView(rs.getLong("id"), rs.getString("portal"), rs.getString("url"),
@@ -133,11 +133,6 @@ public class JobPostings {
 	/** In the order of the jobs page. */
 	List<JobExportRow> findForExport(Collection<Long> ids) {
 		return export("WHERE p.id IN (:ids)", Map.of("ids", ids));
-	}
-
-	/** All jobs ever found, best first. */
-	List<JobExportRow> findAllForExport() {
-		return export("", Map.of());
 	}
 
 	private List<JobExportRow> export(String where, Map<String, ?> params) {

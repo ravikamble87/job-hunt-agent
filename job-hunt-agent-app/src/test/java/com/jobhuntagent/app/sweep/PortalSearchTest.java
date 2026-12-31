@@ -64,8 +64,6 @@ class PortalSearchTest {
 	/** In place of the model. */
 	private JobMatchScorer slowScorer = scorer;
 
-	private final TrackerCopy trackerCopy = Mockito.mock(TrackerCopy.class);
-
 	private PortalSearch.Goal goal = new PortalSearch.Goal(8, 10);
 
 	private PortalSearch search;
@@ -142,8 +140,6 @@ class PortalSearchTest {
 		assertThat(runs.findEvents(finished("alpha").id(), 0)).last()
 			.extracting(AgentRuns.Event::message)
 			.isEqualTo("The site asks whether you are a human.");
-		// Not for the portal that failed.
-		Mockito.verify(trackerCopy, Mockito.times(2)).writeAfterRun(Mockito.any());
 	}
 
 	@Test
@@ -241,7 +237,6 @@ class PortalSearchTest {
 
 		assertThat(finished("alpha")).extracting(AgentRun::status, AgentRun::message, AgentRun::jobsRead)
 			.containsExactly(AgentRunStatus.STOPPED, "You stopped the search.", 1);
-		Mockito.verify(trackerCopy).writeAfterRun(Mockito.any());
 		pause = length -> {
 		};
 		assertThat(search.start()).containsExactly("alpha");
@@ -325,7 +320,7 @@ class PortalSearchTest {
 			}
 
 		};
-		return new PortalSearch(List.of(agents), browser, runs, postings, scorer, slowScorer, trackerCopy, portals, 2, goal,
+		return new PortalSearch(List.of(agents), browser, runs, postings, scorer, slowScorer, portals, 2, goal,
 				clock, length -> {
 					pauses.incrementAndGet();
 					pause.sleep(length);

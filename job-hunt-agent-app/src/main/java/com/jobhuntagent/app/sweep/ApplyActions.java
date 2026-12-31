@@ -120,9 +120,9 @@ class ApplyActions {
 					INSERT INTO action AS a (type, status, fingerprint, created_at, updated_at)
 					SELECT 'APPLY', :status, fingerprint, :now, :now FROM job_posting WHERE id = :job
 					ON CONFLICT (fingerprint) WHERE type = 'APPLY' DO UPDATE
-					SET status = CASE WHEN a.status IN ('SENDING', 'DONE') THEN a.status ELSE EXCLUDED.status END,
-					    result = CASE WHEN a.status IN ('SENDING', 'DONE') THEN a.result END,
-					    archived_at = CASE WHEN a.status IN ('SENDING', 'DONE') THEN a.archived_at END, updated_at = EXCLUDED.updated_at
+					SET status = CASE WHEN (a.status IN ('SENDING', 'DONE') OR a.sent_at IS NOT NULL) THEN a.status ELSE EXCLUDED.status END,
+					    result = CASE WHEN (a.status IN ('SENDING', 'DONE') OR a.sent_at IS NOT NULL) THEN a.result END,
+					    archived_at = CASE WHEN (a.status IN ('SENDING', 'DONE') OR a.sent_at IS NOT NULL) THEN a.archived_at END, updated_at = EXCLUDED.updated_at
 					""").param("status", status.name()).param("job", jobId).param("now", now()).update();
 			jdbcClient.sql("""
 					INSERT INTO action_job (action_id, job_id, kind)

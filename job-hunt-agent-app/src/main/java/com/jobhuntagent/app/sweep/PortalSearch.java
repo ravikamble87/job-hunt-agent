@@ -80,8 +80,6 @@ class PortalSearch {
 
 	private final JobMatchScorer scorer;
 
-	private final TrackerCopy trackerCopy;
-
 	private final List<PortalSettings> portals;
 
 	private final Goal goal;
@@ -105,15 +103,15 @@ class PortalSearch {
 
 	@Autowired
 	PortalSearch(List<PortalJobSearchAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
-			RuleJobScorer firstScorer, JobMatchScorer scorer, TrackerCopy trackerCopy, JobHuntSettings settings,
+			RuleJobScorer firstScorer, JobMatchScorer scorer, JobHuntSettings settings,
 			Clock clock, JsonMapper jsonMapper) {
-		this(GeneralJobSearchAgent.withGeneral(agents, settings.portals(), jsonMapper), browser, runs, postings, firstScorer, scorer, trackerCopy, settings.portals(),
+		this(GeneralJobSearchAgent.withGeneral(agents, settings.portals(), jsonMapper), browser, runs, postings, firstScorer, scorer, settings.portals(),
 				settings.run().maxParallelPortals(),
 				new Goal(settings.apply().minMatchScore(), settings.apply().maxJobsPerPortalPerRun()), clock, Thread::sleep);
 	}
 
 	PortalSearch(List<PortalJobSearchAgent> agents, PortalBrowser browser, AgentRuns runs, JobPostings postings,
-			RuleJobScorer firstScorer, JobMatchScorer scorer, TrackerCopy trackerCopy, List<PortalSettings> portals,
+			RuleJobScorer firstScorer, JobMatchScorer scorer, List<PortalSettings> portals,
 			int maxParallel, Goal goal, Clock clock, Pause pause) {
 		this.goal = goal;
 		this.agents = agents.stream().collect(Collectors.toMap(PortalJobSearchAgent::portal, Function.identity()));
@@ -122,7 +120,6 @@ class PortalSearch {
 		this.postings = postings;
 		this.firstScorer = firstScorer;
 		this.scorer = scorer;
-		this.trackerCopy = trackerCopy;
 		this.portals = portals;
 		this.places = new Semaphore(maxParallel);
 		this.clock = clock;
@@ -226,10 +223,6 @@ class PortalSearch {
 		if (reason != null && status != AgentRunStatus.DONE) {
 			status = AgentRunStatus.STOPPED;
 			message = reason;
-		}
-		// Not after a failure: the app may be closing.
-		if (status != AgentRunStatus.FAILED) {
-			trackerCopy.writeAfterRun(runs.events(runId));
 		}
 		end(runId, status, message);
 		return new AgentRunner.Outcome(status, message);

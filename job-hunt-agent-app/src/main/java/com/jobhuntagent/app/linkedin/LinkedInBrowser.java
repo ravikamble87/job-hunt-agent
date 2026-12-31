@@ -82,6 +82,11 @@ public class LinkedInBrowser {
 		pause.sleep(length);
 	}
 
+	/** Between two clicks on the same page. */
+	void shortRest() throws InterruptedException {
+		pause.sleep(Duration.ofMillis(ThreadLocalRandom.current().nextLong(1500, 4000)));
+	}
+
 	/** One tab, used like a person would. */
 	class Visit implements AutoCloseable {
 

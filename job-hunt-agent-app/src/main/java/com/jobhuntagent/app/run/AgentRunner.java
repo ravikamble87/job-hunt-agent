@@ -88,6 +88,17 @@ public class AgentRunner {
 	}
 
 	/**
+	 * Like {@link #run}, but waits until nobody works at the place. For LinkedIn, where a message
+	 * may just be going out.
+	 */
+	public Outcome runWhenFree(String place, AgentType agent, Long runId, Work work) throws InterruptedException {
+		while (runs.isBusy(place)) {
+			Thread.sleep(1000);
+		}
+		return run(place, agent, runId, work);
+	}
+
+	/**
 	 * {@code runId} is null for work beside the daily run.
 	 * @throws InterruptedException if the time was up; the end of the agent is already stored then
 	 */

@@ -20,7 +20,6 @@ jobhunt:
     password: test-password
   paths:
     private-folder: ../private.example
-
-app:
-  run:
-    placeholder-pause: 0s
+  outreach:
+    # No test may start a sender by accident.
+    send-automatically: false

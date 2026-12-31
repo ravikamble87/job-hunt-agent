@@ -79,8 +79,6 @@ class PortalApplyTest {
 
 	private final AtomicInteger tabs = new AtomicInteger();
 
-	private final TrackerCopy trackerCopy = Mockito.mock(TrackerCopy.class);
-
 	private PortalApply apply;
 
 	@Autowired
@@ -122,7 +120,6 @@ class PortalApplyTest {
 		assertThat(applier.submitted).containsExactly("2");
 		assertThat(view("2").claimStatus()).isEqualTo(ClaimStatus.APPLIED);
 		assertThat(view("1").claimStatus()).isNull();
-		Mockito.verify(trackerCopy).writeAfterRun(Mockito.any());
 
 		assertThat(apply.leftToday()).isZero();
 		apply.start();
@@ -187,7 +184,6 @@ class PortalApplyTest {
 		start(5);
 
 		assertThat(finished().status()).isEqualTo(AgentRunStatus.FAILED);
-		Mockito.verifyNoInteractions(trackerCopy);
 		assertThat(view("1").claimStatus()).isEqualTo(ClaimStatus.UNCONFIRMED);
 	}
 
@@ -265,7 +261,6 @@ class PortalApplyTest {
 			.extracting(JobExportRow::title, JobExportRow::claimStatus, JobExportRow::appliedOn)
 			.containsExactly(tuple("Lead 2", null, null),
 					tuple("Lead 1", ClaimStatus.APPLIED, BusinessTime.dateOf(clock.instant())));
-		assertThat(postings.findAllForExport()).hasSize(3);
 	}
 
 	@Test
@@ -399,7 +394,7 @@ class PortalApplyTest {
 			}
 
 		};
-		apply = new PortalApply(List.of(applier), browser, runs, actions, claims, caps, elsewhere, answers, trackerCopy,
+		apply = new PortalApply(List.of(applier), browser, runs, actions, claims, caps, elsewhere, answers,
 				List.of(new PortalSettings("alpha", "https://alpha.example.com", true, List.of(ApplyMethod.QUICK),
 						List.of("java"), limit, 1, 2, 5, null, "a[href*='/job']", null, null)),
 				new JobHuntSettings.Apply(ApplyMode.APPROVE_FIRST, 8, 10, 100, 10), clock, (stop, length) -> stop.getCount() == 0);

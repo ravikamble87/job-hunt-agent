@@ -66,6 +66,18 @@ public class AgentRuns {
 		return id;
 	}
 
+	boolean isBusy(String place) {
+		return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM agent_run WHERE portal = :place AND status = 'RUNNING')")
+			.param("place", place)
+			.query(Boolean.class)
+			.single();
+	}
+
+	/** Then LinkedIn belongs to its phases. */
+	public boolean isDailyRunGoingOn() {
+		return jdbcClient.sql("SELECT EXISTS (SELECT 1 FROM daily_run WHERE status = 'RUNNING')").query(Boolean.class).single();
+	}
+
 	public void count(long id, int found, int isNew, int read) {
 		jdbcClient.sql("""
 				UPDATE agent_run SET jobs_found = jobs_found + :found, jobs_new = jobs_new + :new,

@@ -86,7 +86,7 @@ class TargetCompaniesPhase implements PhaseWork {
 		List<String> due = companies.dueOnLinkedIn(settings.maxCompaniesPerRun());
 		Set<String> withoutRole = new LinkedHashSet<>(due);
 		if (!due.isEmpty()) {
-			outcomes.add(runner.run(LinkedInBrowser.PLACE, AgentType.LINKEDIN_JOB_SEARCH, context.runId(), progress -> {
+			outcomes.add(runner.runWhenFree(LinkedInBrowser.PLACE, AgentType.LINKEDIN_JOB_SEARCH, context.runId(), progress -> {
 				int found = 0;
 				try (LinkedInBrowser.Visit visit = browser.read(progress)) {
 					for (String company : due) {
@@ -109,7 +109,7 @@ class TargetCompaniesPhase implements PhaseWork {
 		Set<String> toVisit = new LinkedHashSet<>(planner.companiesWithoutContact(settings.maxCompaniesPerRun()));
 		toVisit.addAll(withoutRole);
 		if (!toVisit.isEmpty()) {
-			outcomes.add(runner.run(LinkedInBrowser.PLACE, AgentType.LINKEDIN_CONTACT_FINDER, context.runId(), progress -> {
+			outcomes.add(runner.runWhenFree(LinkedInBrowser.PLACE, AgentType.LINKEDIN_CONTACT_FINDER, context.runId(), progress -> {
 				int found = 0;
 				List<String> chosen = toVisit.stream().limit(settings.maxCompaniesPerRun()).toList();
 				try (LinkedInBrowser.Visit visit = browser.read(progress)) {

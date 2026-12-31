@@ -3,7 +3,6 @@ package com.jobhuntagent.app.sweep;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Optional;
 
 import com.jobhuntagent.app.config.BusinessTime;
@@ -38,11 +37,6 @@ class ApplicationClaims {
 
 	/** The reason is a sentence for the user. */
 	record Refused(String reason) implements Reservation {
-	}
-
-	/** {@code url} is null if the job itself was never stored. */
-	record Application(LocalDate appliedOn, String company, String title, String portal, ClaimStatus status,
-			AppliedBy appliedBy, String url) {
 	}
 
 	private record Claim(String portal, LocalDate claimedOn, ClaimStatus status) {
@@ -141,16 +135,6 @@ class ApplicationClaims {
 				.param("now", clock.instant().atOffset(ZoneOffset.UTC))
 				.update();
 		}
-	}
-
-	/** The latest first. Without a posting, company and title are the plain words of the fingerprint. */
-	List<Application> findAll() {
-		return jdbcClient.sql("""
-				SELECT c.claimed_on AS applied_on, COALESCE(p.company, split_part(c.fingerprint, '|', 1)) AS company,
-				    COALESCE(p.title, split_part(c.fingerprint, '|', 2)) AS title, c.portal, c.status, c.applied_by, p.url
-				FROM application_claim c LEFT JOIN job_posting p ON p.id = c.job_id
-				ORDER BY c.claimed_on DESC, c.id DESC
-				""").query(Application.class).list();
 	}
 
 	/**

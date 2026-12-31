@@ -196,20 +196,6 @@ class ApplicationClaimsTest {
 	}
 
 	@Test
-	void theListHasApplicationsWithAndWithoutAPosting() {
-		FoundJob job = job("alpha", "1", "Senior Java Lead");
-		reserve(job, 5, 0);
-		claims.recordApplied(null, "beta", JobFingerprint.of("Initech Ltd", "Java Architect", "Pune"),
-				LocalDate.of(2026, 11, 20), AppliedBy.IMPORT);
-
-		assertThat(claims.findAll()).containsExactly(
-				new ApplicationClaims.Application(TODAY, "Globex", "Senior Java Lead", "alpha", ClaimStatus.RESERVED,
-						AppliedBy.AGENT, job.url()),
-				new ApplicationClaims.Application(LocalDate.of(2026, 11, 20), "initech", "architect java", "beta",
-						ClaimStatus.APPLIED, AppliedBy.IMPORT, null));
-	}
-
-	@Test
 	void aPostingFoundAgainIsUpdated() {
 		FoundJob job = job("alpha", "1", "Java Lead");
 		JobPostings.Saved first = postings.save(job);

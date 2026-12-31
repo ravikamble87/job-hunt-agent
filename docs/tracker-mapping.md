@@ -1,8 +1,8 @@
 # How the tracker maps to the database
 
-The daily export (`private/output/Job_Search_Tracker_<date>.xlsx`) has the sheets and columns of the tracker. This page says where each column comes from. It holds column names only. "User" means that only the user knows it: the app leaves the cell empty, and what is already in the tracker stays.
+The daily export (`private/output/Job_Search_Tracker_<date>.xlsx`) has the sheets and columns of the tracker. This page says where each column comes from. It holds column names only. "User" means that only the user knows it: the app leaves the cell empty, and what is already in the tracker stays. Columns are found by the beginning of their heading, so they may be moved.
 
-Rows that are in the tracker stay as they are. The app adds rows for what it found itself.
+Rows that are in the tracker stay as they are. The app adds rows below them for what it found itself, except for companies, people and actions that have a row already.
 
 ## Company Heat Signals
 

@@ -2,7 +2,6 @@ package com.jobhuntagent.app.sweep;
 
 import com.jobhuntagent.app.run.AgentRuns.AgentRun;
 import com.jobhuntagent.app.run.AgentRuns;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,9 +57,6 @@ class PortalControllerTest {
 
 	@MockitoBean
 	private AgentRuns runs;
-
-	@MockitoBean
-	private TrackerCopy trackerCopy;
 
 	@MockitoBean
 	private JobPostings postings;
@@ -159,19 +155,6 @@ class PortalControllerTest {
 		mockMvc.perform(post("/api/portals/jobs/6/applied?sent=true").with(csrf())).andExpect(status().isNotFound());
 
 		verify(claims).settle(5, "alpha", fingerprint, true);
-	}
-
-	@Test
-	void writesTheTrackerCopyOrSaysWhyNot() throws Exception {
-		given(trackerCopy.write()).willReturn(Path.of("copy.xlsx"))
-			.willThrow(new TrackerCopy.NotWrittenException("Close it.", null));
-
-		mockMvc.perform(post("/api/portals/tracker-copy").with(csrf()))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.file").value("copy.xlsx"));
-		mockMvc.perform(post("/api/portals/tracker-copy").with(csrf()))
-			.andExpect(status().isConflict())
-			.andExpect(jsonPath("$.detail").value("Close it."));
 	}
 
 	@TestConfiguration

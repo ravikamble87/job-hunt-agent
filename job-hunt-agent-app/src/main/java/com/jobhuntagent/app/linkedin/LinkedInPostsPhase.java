@@ -44,7 +44,7 @@ class LinkedInPostsPhase implements PhaseWork {
 		if (!browser.enabled()) {
 			return Result.complete("LinkedIn is switched off in the settings.");
 		}
-		Outcome scouted = runner.run(LinkedInBrowser.PLACE, AgentType.LINKEDIN_POST_SCOUT, context.runId(),
+		Outcome scouted = runner.runWhenFree(LinkedInBrowser.PLACE, AgentType.LINKEDIN_POST_SCOUT, context.runId(),
 				progress -> "I found " + scout.scout(context.runId(), progress) + " new hiring posts.");
 		// Also after a problem: what was found before it is saved.
 		Outcome drafted = runner.run(AgentRunner.DRAFTS, AgentType.INVITE_DRAFTER, context.runId(), progress -> "I wrote "

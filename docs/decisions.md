@@ -58,3 +58,17 @@ Choices made while building, where the specification left room. Larger ones are 
 37. **If a company has more jobs than contacts, but more than one contact, each contact gets one job** and the other jobs wait. The combined message is only for the single contact.
 38. **Without an AI there is a standard text**, marked as such, so that the user can edit it.
 39. **LinkedIn's Easy Apply is not automated.** These jobs are left to the user.
+
+## Sending, closing and the export
+
+40. **An approval starts sending.** With `outreach.sendAutomatically: false` it waits for the button "Send now". What had to wait (limit, office hours, Gmail) is tried again every ten minutes.
+41. **The send window is for messages to people.** Applications go to a website, so they are sent at any time.
+42. **"Approve all" approves the rows on the screen.** A row that was added meanwhile is not approved, because nobody has seen it.
+43. **A message that may have gone out counts as sent** and is never repeated. Its row says that the app is not sure.
+44. **After a warning page the sender stays away from LinkedIn for that day**, until the user presses "Send now".
+45. **LinkedIn belongs to the daily run while it is going on**; messages there wait until it is over.
+46. **The signature is fetched from Gmail and added by the app.** Gmail adds it only to mails written on its own pages, not to mails sent by a program.
+47. **Replies are looked for only in the conversations of the app, once a day.** Words such as "unfortunately" count as a no. That can be wrong, but then only nobody is written to. Replies on LinkedIn are entered by the user.
+48. **The export has exactly the sheets of the tracker.** The extra sheets of the earlier copy (jobs, applications) are gone; applications are in "Next Steps", and the Jobs page has its own export. Rows the user already has are not added again.
+49. **The export is checked after it was written:** if anything of the tracker is missing in it, it is thrown away.
+50. **Jobs that no portal has shown for `closeAfterNoReplyDays` days are archived too**, unless something about them is still open.

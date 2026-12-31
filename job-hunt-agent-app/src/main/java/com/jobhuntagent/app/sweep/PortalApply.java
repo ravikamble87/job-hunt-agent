@@ -49,7 +49,7 @@ import org.springframework.stereotype.Service;
  * within the daily limits.
  */
 @Service
-class PortalApply {
+public class PortalApply {
 
 	private static final Logger log = LoggerFactory.getLogger(PortalApply.class);
 
@@ -81,8 +81,6 @@ class PortalApply {
 
 	private final ScreeningAnswers answers;
 
-	private final TrackerCopy trackerCopy;
-
 	private final List<PortalSettings> portals;
 
 	private final JobHuntSettings.Apply settings;
@@ -101,14 +99,14 @@ class PortalApply {
 	@Autowired
 	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, ApplyActions actions,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
-			TrackerCopy trackerCopy, JobHuntSettings settings, Clock clock) {
-		this(GeneralApplier.withGeneral(appliers, settings.portals()), browser, runs, actions, claims, caps, appliedElsewhere, answers, trackerCopy,
+			JobHuntSettings settings, Clock clock) {
+		this(GeneralApplier.withGeneral(appliers, settings.portals()), browser, runs, actions, claims, caps, appliedElsewhere, answers,
 				settings.portals(), settings.apply(), clock, (stop, length) -> stop.await(length.toMillis(), TimeUnit.MILLISECONDS));
 	}
 
 	PortalApply(List<PortalApplier> appliers, PortalBrowser browser, AgentRuns runs, ApplyActions actions,
 			ApplicationClaims claims, DailyCaps caps, AppliedElsewhere appliedElsewhere, ScreeningAnswers answers,
-			TrackerCopy trackerCopy, List<PortalSettings> portals, JobHuntSettings.Apply settings, Clock clock, Pause pause) {
+			List<PortalSettings> portals, JobHuntSettings.Apply settings, Clock clock, Pause pause) {
 		this.appliers = appliers.stream().collect(Collectors.toMap(PortalApplier::portal, Function.identity()));
 		this.browser = browser;
 		this.runs = runs;
@@ -117,7 +115,6 @@ class PortalApply {
 		this.caps = caps;
 		this.appliedElsewhere = appliedElsewhere;
 		this.answers = answers;
-		this.trackerCopy = trackerCopy;
 		this.portals = portals;
 		this.settings = settings;
 		this.clock = clock;
@@ -125,7 +122,7 @@ class PortalApply {
 	}
 
 	/** Returns the portals on which it was started: those with ticked jobs on which nobody is working. */
-	List<String> start() {
+	public List<String> start() {
 		List<String> started = new ArrayList<>();
 		for (PortalSettings portal : portals()) {
 			if (actions.approved(portal.name(), settings.minMatchScore()).isEmpty()) {
@@ -220,10 +217,6 @@ class PortalApply {
 			message = "Something went wrong. The log file of the app has the details.";
 		}
 		stops.remove(runId);
-		// Not after a failure: the app may be closing.
-		if (status != AgentRunStatus.FAILED) {
-			trackerCopy.writeAfterRun(runs.events(runId));
-		}
 		try {
 			if (status != AgentRunStatus.DONE) {
 				runs.problem(runId, message);

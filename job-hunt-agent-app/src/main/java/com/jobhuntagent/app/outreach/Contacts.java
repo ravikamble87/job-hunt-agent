@@ -103,6 +103,21 @@ public class Contacts {
 			.list();
 	}
 
+	/** For the page. {@code messages} are those that were sent. */
+	record Entry(long id, String name, String role, String company, String linkedinUrl, String email, boolean verified,
+			ContactSource source, boolean doNotContact, int messages) {
+	}
+
+	/** The latest first. */
+	List<Entry> findAll() {
+		return jdbcClient.sql("""
+				SELECT c.id, c.name, c.role, c.company, c.linkedin_url, c.email, c.verified, c.source,
+				    c.do_not_contact_at IS NOT NULL AS do_not_contact, count(a.id) AS messages
+				FROM contact c LEFT JOIN action a ON a.contact_id = c.id AND a.sent_at IS NOT NULL
+				GROUP BY c.id ORDER BY c.id DESC LIMIT 1000
+				""").query(Entry.class).list();
+	}
+
 	public void doNotContact(long id) {
 		jdbcClient.sql("UPDATE contact SET do_not_contact_at = COALESCE(do_not_contact_at, :now), updated_at = :now WHERE id = :id")
 			.param("id", id)
