@@ -108,9 +108,15 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 		catch (PlaywrightException | IOException ex) {
 			closeWindow();
-			throw new AgentStoppedException("Chrome did not open. Is it installed, and is no other window open with the "
-					+ "profile of the app? " + firstLine(ex));
+			throw new AgentStoppedException(whyNotOpened(firstLine(ex)));
 		}
+	}
+
+	/** Chrome allows one window per profile and hands a second one over to the first. */
+	static String whyNotOpened(String problem) {
+		return problem.contains("existing browser session") || problem.contains("already in use")
+				? "The Chrome window for signing in is still open. Close the whole window, then start the run again."
+				: "Chrome did not open. Is it installed? " + problem;
 	}
 
 	/** The folder will hold sign-ins and may be inside a repository. */

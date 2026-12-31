@@ -125,6 +125,20 @@ function Test-StartedAsAdministrator {
         Where-Object { -not $_.CommandLine })
 }
 
+# A window of sign-in.ps1 that is still open. Chrome allows one window per profile, so no agent
+# could open its own. The window of the app itself has "remote-debugging" in its command line.
+function Test-SignInWindow {
+    $private = Join-Path $root 'private'
+    $folder = Get-Setting 'settings.yaml' 'paths' 'browserProfile'
+    if (-not $folder) {
+        $folder = 'browser-profile'
+    }
+    $folder = [IO.Path]::GetFullPath([IO.Path]::Combine($private, $folder))
+    [bool] (Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" |
+        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($folder) -and
+            $_.CommandLine -notmatch '--type=|--remote-debugging' })
+}
+
 function Stop-App {
     $app = Get-StartedApp
     if ($app) {
@@ -190,6 +204,9 @@ try {
     }
     if (-not (Test-Path -LiteralPath (Join-Path $configFolder 'secrets.yaml'))) {
         throw 'private\config\secrets.yaml not found. Run scripts\setup-postgres.ps1 first; it creates the folder.'
+    }
+    if (Test-SignInWindow) {
+        throw 'The Chrome window for signing in is still open. Close the whole window, then run this command again. Nothing was started.'
     }
     $port = Get-Setting 'settings.yaml' 'server' 'port'
     if (-not $port) {

@@ -67,3 +67,7 @@
 - `FullDayTest` starts the whole app with two invented portals, an invented LinkedIn, models, mailbox and time. It is the only test in which all phases work on the same data.
 - **Issue:** settings given by the test were mixed with the list of portals in the file. **Cause:** Spring merges lists from two sources entry by entry for unknown keys. **Fix:** the test writes a complete private folder, like a user has.
 - README, architecture with a diagram of the day, ADRs 0012 to 0014, and the [final report](../final-report.md).
+
+## First live run
+
+- **Issue:** no portal could open Chrome. **Cause:** the window of `sign-in.ps1` was still open, and Chrome allows one window per profile. **Fix:** `run-daily.ps1` looks for that window before it builds or starts anything, and the message of the app says which window to close.
