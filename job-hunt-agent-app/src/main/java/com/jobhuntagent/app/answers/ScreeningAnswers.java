@@ -264,13 +264,13 @@ public class ScreeningAnswers {
 		return options.stream().filter(option -> normalize(option).equals(wanted)).toList();
 	}
 
-	/** Understands "10-15 years", "15+", "More than 10", "Less than 5", "15 days or less", "1 month" and "Immediate". */
+	/** Understands "10-15 years", "15+", "More than 10", "Less than 5", "15 days or less", "1 month", "Immediate" and "Available now". */
 	private static List<String> optionsFor(int number, List<String> options) {
 		return options.stream().filter(option -> covers(option.toLowerCase(Locale.ROOT), number)).toList();
 	}
 
 	private static boolean covers(String option, int number) {
-		if (option.contains("immediate") && !option.matches(".*\\d.*")) {
+		if ((option.contains("immediate") || option.contains("available now")) && !option.matches(".*\\d.*")) {
 			return number == 0;
 		}
 		int unit = option.contains("month") ? 30 : option.contains("week") ? 7 : 1;

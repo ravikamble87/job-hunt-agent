@@ -166,6 +166,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Portals seen live](docs/dev-log/2027-01-01-phase-2-portals-seen-live.md): real job links instead of menus, scores without a second opinion, and every page that was not understood is kept
 - [The date on Instahyre](docs/dev-log/2027-01-01-phase-2-instahyre-date.md): "Jan 01" is today too, so the resume is uploaded once
 - [Weekday by skill](docs/dev-log/2027-01-01-phase-2-weekday-by-skill.md): the public filter instead of a search box that needs an account
+- [Choices in the chat of Naukri](docs/dev-log/2027-01-01-phase-2-naukri-choices.md): questions with choices are answered although a hidden text box is there
 
 ## Architecture decisions
 

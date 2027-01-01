@@ -50,6 +50,12 @@ class NaukriApplier implements PortalApplier {
 
 	static final String CHAT_SEND = "[class*=chatbot_Drawer] .sendMsg";
 
+	/** Always there, also when nobody asks for a file. */
+	private static final String CHAT_UPLOADER = ".chatbot_Uploader";
+
+	/** The chat hides its text box with this while it offers choices. */
+	private static final String HIDDEN = ".d-none";
+
 	private static final Pattern CONFIRMED = Pattern.compile(
 			"you have successfully applied|successfully applied to|application (has been |was )?(sent|submitted) successfully",
 			Pattern.CASE_INSENSITIVE);
@@ -112,14 +118,23 @@ class NaukriApplier implements PortalApplier {
 		}
 		tab.click(APPLY);
 		int seen = 0;
+		List<String> answered = List.of();
 		for (int i = 0; i <= MOST_QUESTIONS; i++) {
 			int before = seen;
+			List<String> old = answered;
 			Optional<Document> next = await(tab, page -> confirmed(page) || page.select(CHAT_QUESTION).size() > before
-					&& question(page).isPresent());
+					&& question(page).filter(asked -> !leftOver(asked, old)).isPresent());
 			if (next.isEmpty()) {
-				if (i == 0 && Jsoup.parse(tab.look().html()).selectFirst(CHAT) != null) {
+				Document page = Jsoup.parse(tab.look().html());
+				if (i == 0 && page.selectFirst(CHAT) != null) {
 					tab.keepPage();
 					return leave(tab, url, "It asks something in a way that I do not understand.");
+				}
+				// Only a question proves that nothing was sent yet; the last words of the chat can be "Thank you".
+				if (page.select(CHAT_QUESTION).size() > before
+						&& question(page).filter(asked -> leftOver(asked, old) && asked.text().endsWith("?")).isPresent()) {
+					tab.keepPage();
+					return leave(tab, url, "It asks a second question with the same choices, and I cannot tell whether they are new.");
 				}
 				return checkAgain(tab, url, "Naukri did not say whether the application was sent.");
 			}
@@ -138,10 +153,16 @@ class NaukriApplier implements PortalApplier {
 					// Before it is sent, so that the journal has it whatever happens next.
 					events.detail("I answered a question.", Map.of("question", question.text(), "answer", known.value()));
 					give(tab, next.get(), question, known.value());
+					answered = question.options();
 				}
 			}
 		}
 		return leave(tab, url, "It asks more than " + MOST_QUESTIONS + " questions.");
+	}
+
+	/** The choices of the last question may still be there, and an answer to them would be a wrong one. */
+	private static boolean leftOver(ScreeningQuestion question, List<String> answered) {
+		return !answered.isEmpty() && question.options().equals(answered);
 	}
 
 	/** Empty while the chat is still writing, or if it wants something else than one answer. */
@@ -152,8 +173,9 @@ class NaukriApplier implements PortalApplier {
 		}
 		String text = last.text().strip();
 		Elements choices = page.select(CHAT + " input[type=radio]");
-		boolean typed = !page.select(CHAT_TEXT).isEmpty();
-		boolean other = !page.select(CHAT + " input:not([type=radio]):not([type=hidden]), " + CHAT + " select").isEmpty();
+		boolean typed = page.select(CHAT_TEXT).stream().anyMatch(box -> box.closest(HIDDEN) == null);
+		boolean other = !page.select(CHAT + " input:not([type=radio]):not([type=hidden]):not(" + CHAT_UPLOADER + "), " + CHAT
+				+ " select").isEmpty();
 		// Choices of an earlier question may still be there; they would be mixed up.
 		boolean mixed = choices.stream().map(choice -> choice.attr("name")).distinct().count() > 1;
 		if (other || mixed || typed != choices.isEmpty()) {

@@ -73,6 +73,7 @@ class ScreeningAnswersTest {
 	@CsvSource(delimiter = '|', textBlock = """
 			Notice period                         | 15 days or less; 1 month; 2 months       | 15 days or less
 			Notice period                         | Immediate; 15 days; 1 month              | Immediate
+			What is your Notice Period?           | Available now; 1 week; 1.5 month         | Available now
 			Years of experience in Java           | 0-5 years; 5-10 years; 10-15 years       | 10-15 years
 			How many years of experience in Kafka | Less than 3; 3 to 5; More than 5         | 3 to 5
 			Are you willing to relocate?          | YES; NO                                  | YES
