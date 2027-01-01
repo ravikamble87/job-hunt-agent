@@ -90,6 +90,24 @@ class RulesThenModelVerifierTest extends OutputVerifierContractTest {
 				"It wrote a greeting."), EVENTS).verdict()).isEqualTo(Verdict.RULES_ONLY);
 	}
 
+	/** A verdict about the beginning must not look like one about everything. */
+	@Test
+	void theOtherModelSeesAllOfItOrNothing() throws Exception {
+		otherModelSays("{\"problems\": [], \"acceptable\": true}");
+		String longest = "x".repeat(RulesThenModelVerifier.MOST_TEXT - 3) + "end";
+
+		assertThat(verifier.verify(output(longest), EVENTS).verdict()).isEqualTo(Verdict.PASSED);
+		assertThat(verifier.verify(output(longest + "!"), EVENTS).verdict()).isEqualTo(Verdict.RULES_ONLY);
+
+		ArgumentCaptor<LlmRequest> request = ArgumentCaptor.captor();
+		verify(llm, times(1)).askAnother(any(), request.capture(), eq(AUTHOR));
+		assertThat(request.getValue().prompt()).contains(longest);
+	}
+
+	private static Output output(String text) {
+		return new Output(AgentType.COMPANY_RESEARCH, "research:1", LlmTask.RESEARCH, AUTHOR, text, List.of(), "It searched the web.");
+	}
+
 	@Test
 	void rejectedWorkIsDoneAgainOnce() throws Exception {
 		when(llm.ask(any(), any())).thenReturn(new ModelAnswer("too long to be allowed", AUTHOR),

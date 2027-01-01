@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.jobhuntagent.app.run.AgentRunner;
 import com.jobhuntagent.app.run.AgentRunner.Outcome;
 import com.jobhuntagent.app.run.AgentRuns;
+import com.jobhuntagent.app.run.AgentStoppedException;
 import com.jobhuntagent.app.run.PhaseWork;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
@@ -36,6 +37,8 @@ class PortalsPhase implements PhaseWork {
 	/** Longer than a job takes to be sent: that is never cut off. */
 	private static final Duration TO_STOP = Duration.ofSeconds(25);
 
+	private final PortalBrowser browser;
+
 	private final PortalRefreshAgent refreshAgent;
 
 	private final PortalSearch search;
@@ -50,8 +53,9 @@ class PortalsPhase implements PhaseWork {
 
 	private final JobHuntSettings settings;
 
-	PortalsPhase(PortalRefreshAgent refreshAgent, PortalSearch search, PortalApply apply, ApplyActions actions,
-			AgentRunner runner, AgentRuns runs, JobHuntSettings settings) {
+	PortalsPhase(PortalBrowser browser, PortalRefreshAgent refreshAgent, PortalSearch search, PortalApply apply,
+			ApplyActions actions, AgentRunner runner, AgentRuns runs, JobHuntSettings settings) {
+		this.browser = browser;
 		this.refreshAgent = refreshAgent;
 		this.search = search;
 		this.apply = apply;
@@ -72,6 +76,20 @@ class PortalsPhase implements PhaseWork {
 			.stream()
 			.filter(portal -> portal.enabled() && !portal.isLinkedIn())
 			.toList();
+		actions.settleApplied();
+		if (portals.isEmpty()) {
+			return visitAll(portals, context);
+		}
+		// An empty tab that keeps the window open. If Chrome does not open, that is one problem and not one per portal.
+		try (PortalTab window = browser.openTab(portals.getFirst().url())) {
+			return visitAll(portals, context);
+		}
+		catch (AgentStoppedException ex) {
+			return Result.incomplete("No website was visited. " + ex.getMessage());
+		}
+	}
+
+	private Result visitAll(List<PortalSettings> portals, Context context) throws InterruptedException {
 		Semaphore places = new Semaphore(settings.run().maxParallelPortals());
 		List<String> gaps = new CopyOnWriteArrayList<>();
 		AtomicInteger done = new AtomicInteger();

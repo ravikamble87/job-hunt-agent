@@ -66,6 +66,16 @@ public class OutreachPlanner {
 		return added;
 	}
 
+	/** Why {@link #propose} wrote nothing, as a sentence for the user; empty if it is not clear. */
+	public String whyNone(JobSource source) {
+		List<OutreachJob> jobs = proposals.openJobs(minScore, source);
+		if (jobs.isEmpty()) {
+			return "There is no new job with at least " + minScore + " points to write about.";
+		}
+		return plan(jobs, contacts.findAllowed()).isEmpty()
+				? "For " + jobs.size() + " good jobs I know nobody new whom I can reach by LinkedIn or email." : "";
+	}
+
 	/** Companies with a good job for which there is nobody to write to. */
 	public List<String> companiesWithoutContact(int most) {
 		List<OutreachJob> jobs = proposals.openJobs(minScore, null);

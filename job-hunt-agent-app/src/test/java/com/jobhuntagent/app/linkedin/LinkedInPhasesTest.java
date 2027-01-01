@@ -59,6 +59,7 @@ class LinkedInPhasesTest {
 		given(runs.events(anyLong())).willReturn(Mockito.mock(RunEvents.class));
 		given(companies.dueOnLinkedIn(anyInt())).willReturn(List.of("Globex", "Initech"));
 		given(planner.companiesWithoutContact(anyInt())).willReturn(List.of("Umbrella"));
+		given(planner.whyNone(any())).willReturn("I know nobody.");
 	}
 
 	@Test
@@ -78,7 +79,7 @@ class LinkedInPhasesTest {
 		PhaseWork.Result result = postsPhase(linkedIn.browser).run(context);
 
 		assertThat(result.complete()).isFalse();
-		assertThat(result.message()).contains("sign in", "0 messages");
+		assertThat(result.message()).contains("sign in", "0 messages", "I know nobody.");
 	}
 
 	@Test
@@ -87,7 +88,9 @@ class LinkedInPhasesTest {
 		});
 
 		assertThat(postsPhase(off).run(context).complete()).isTrue();
-		assertThat(companiesPhase(off).run(context).complete()).isTrue();
+		PhaseWork.Result result = companiesPhase(off).run(context);
+		assertThat(result.complete()).isTrue();
+		assertThat(result.message()).endsWith("I wrote 0 messages for you to check. I know nobody. LinkedIn, where I look for people, is switched off.");
 
 		verify(researcher).research(eq(7L), any());
 		verify(runs, never()).start(eq("linkedin"), any(), any());

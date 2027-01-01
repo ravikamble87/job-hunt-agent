@@ -47,8 +47,11 @@ class LinkedInPostsPhase implements PhaseWork {
 		Outcome scouted = runner.runWhenFree(LinkedInBrowser.PLACE, AgentType.LINKEDIN_POST_SCOUT, context.runId(),
 				progress -> "I found " + scout.scout(context.runId(), progress) + " new hiring posts.");
 		// Also after a problem: what was found before it is saved.
-		Outcome drafted = runner.run(AgentRunner.DRAFTS, AgentType.INVITE_DRAFTER, context.runId(), progress -> "I wrote "
-				+ planner.propose(settings.draftsForTopN(), JobSource.LINKEDIN_POST, context.runId(), progress) + " messages for you to check.");
+		Outcome drafted = runner.run(AgentRunner.DRAFTS, AgentType.INVITE_DRAFTER, context.runId(), progress -> {
+			int written = planner.propose(settings.draftsForTopN(), JobSource.LINKEDIN_POST, context.runId(), progress);
+			String message = "I wrote " + written + " messages for you to check.";
+			return (written > 0) ? message : (message + " " + planner.whyNone(JobSource.LINKEDIN_POST)).strip();
+		});
 		return new Result(scouted.done() && drafted.done(), scouted.message() + " " + drafted.message());
 	}
 

@@ -28,7 +28,8 @@ import org.springframework.stereotype.Component;
 @Component
 class RulesThenModelVerifier implements OutputVerifier {
 
-	private static final int MOST_TEXT = 6000;
+	/** With the question, this fits into what the local models can read (8192 tokens). */
+	static final int MOST_TEXT = 20_000;
 
 	private static final String SCHEMA = """
 			{"type":"object","properties":{"problems":{"type":"array","items":{"type":"string"}},\
@@ -77,9 +78,13 @@ class RulesThenModelVerifier implements OutputVerifier {
 		return verification;
 	}
 
-	/** Empty if no other model is there, or if its answer cannot be used. */
+	/** Empty if the text is too long, if no other model is there, or if its answer cannot be used. */
 	private Optional<Opinion> ask(Output output, RunEvents events) throws InterruptedException {
-		String text = output.text();
+		// A part of it would get a verdict that reads as if it were for all of it.
+		if (output.text().length() > MOST_TEXT) {
+			events.say("This is too long for another AI to check, so only the rules did.");
+			return Optional.empty();
+		}
 		String prompt = """
 				You check the work of another assistant. %s
 				Reject it only for a clear mistake: something that is false, made up, or not what was asked for. \
@@ -90,7 +95,7 @@ class RulesThenModelVerifier implements OutputVerifier {
 				-----
 				%s
 				-----
-				""".formatted(output.question(), text.substring(0, Math.min(text.length(), MOST_TEXT)));
+				""".formatted(output.question(), output.text());
 		try {
 			ModelAnswer answer = llm.askAnother(new Caller(AgentType.OUTPUT_VERIFIER, output.subject(), events),
 					LlmRequest.json(LlmTask.VERIFY, prompt, SCHEMA), output.producer());

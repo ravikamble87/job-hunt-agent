@@ -6,6 +6,8 @@ import com.jobhuntagent.app.run.AgentRuns;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -27,6 +29,7 @@ import com.jobhuntagent.app.config.BusinessTime;
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
+import com.jobhuntagent.domain.AppliedBy;
 import com.jobhuntagent.domain.ApplyMethod;
 import com.jobhuntagent.domain.ApplyMode;
 import com.jobhuntagent.domain.ClaimStatus;
@@ -303,6 +306,29 @@ class PortalApplyTest {
 
 		assertThat(actions.propose(List.of("alpha"), 8, ActionStatus.PROPOSED, null)).isEqualTo(1);
 		assertThat(status("5")).isEqualTo("PROPOSED");
+	}
+
+	@Test
+	void whatWasAppliedToNoLongerWaits() {
+		long waiting = job("1", 9, null);
+		long approved = job("2", 9, JobDecision.CHOSEN);
+		long unclear = job("3", 9, JobDecision.CHOSEN);
+		long rejected = job("4", 9, JobDecision.REJECTED);
+		job("5", 9, JobDecision.CHOSEN);
+		actions.decide(waiting, null);
+		for (long id : List.of(waiting, approved, rejected)) {
+			claims.recordApplied(id, "alpha", postings.findOrigin(id).orElseThrow().fingerprint(), LocalDate.of(2026, 12, 1),
+					AppliedBy.IMPORT);
+		}
+		claims.reserve(unclear, "alpha", postings.findOrigin(unclear).orElseThrow().fingerprint(), 5, 5);
+
+		actions.settleApplied();
+
+		assertThat(List.of(status("1"), status("2"), status("3"), status("4"), status("5")))
+			.containsExactly("DONE", "DONE", "APPROVED", "REJECTED", "APPROVED");
+		// The day of the application in India, not today.
+		assertThat(jdbcClient.sql("SELECT DISTINCT sent_at FROM action WHERE status = 'DONE'").query(OffsetDateTime.class).single().toInstant())
+			.isEqualTo(Instant.parse("2026-11-30T18:30:00Z"));
 	}
 
 	@Test

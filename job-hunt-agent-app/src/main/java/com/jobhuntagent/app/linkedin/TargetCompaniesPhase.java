@@ -76,8 +76,15 @@ class TargetCompaniesPhase implements PhaseWork {
 		if (browser.enabled()) {
 			onLinkedIn(context, outcomes);
 		}
-		outcomes.add(runner.run(AgentRunner.DRAFTS, AgentType.INVITE_DRAFTER, context.runId(), progress -> "I wrote "
-				+ planner.propose(settings.draftsForTopN(), null, context.runId(), progress) + " messages for you to check."));
+		outcomes.add(runner.run(AgentRunner.DRAFTS, AgentType.INVITE_DRAFTER, context.runId(), progress -> {
+			int written = planner.propose(settings.draftsForTopN(), null, context.runId(), progress);
+			String message = "I wrote " + written + " messages for you to check.";
+			if (written > 0) {
+				return message;
+			}
+			return (message + " " + planner.whyNone(null)).strip()
+					+ (browser.enabled() ? "" : " LinkedIn, where I look for people, is switched off.");
+		}));
 		return new Result(outcomes.stream().allMatch(Outcome::done),
 				String.join(" ", outcomes.stream().map(Outcome::message).toList()));
 	}

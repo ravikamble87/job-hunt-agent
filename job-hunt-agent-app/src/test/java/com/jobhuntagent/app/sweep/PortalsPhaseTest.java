@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.jobhuntagent.app.run.AgentRunner;
 import com.jobhuntagent.app.run.AgentRunner.Outcome;
 import com.jobhuntagent.app.run.AgentRuns;
+import com.jobhuntagent.app.run.AgentStoppedException;
 import com.jobhuntagent.app.run.PhaseWork;
 import com.jobhuntagent.app.settings.JobHuntSettings;
 import com.jobhuntagent.app.settings.PortalSettings;
@@ -45,6 +46,10 @@ class PortalsPhaseTest {
 
 	private final PortalSettings beta = portal("beta", true);
 
+	private final PortalBrowser browser = Mockito.mock(PortalBrowser.class);
+
+	private final PortalTab window = Mockito.mock(PortalTab.class);
+
 	private final PortalRefreshAgent refreshAgent = Mockito.mock(PortalRefreshAgent.class);
 
 	private final PortalSearch search = Mockito.mock(PortalSearch.class);
@@ -64,6 +69,7 @@ class PortalsPhaseTest {
 	@BeforeEach
 	void everythingWorks() throws Exception {
 		given(settings.portals()).willReturn(List.of(alpha, beta, portal("gamma", false), portal(PortalSettings.LINKEDIN, true)));
+		given(browser.openTab(anyString())).willReturn(window);
 		given(settings.run().maxParallelPortals()).willReturn(2);
 		given(settings.apply().minMatchScore()).willReturn(8);
 		given(settings.apply().mode()).willReturn(ApplyMode.APPROVE_FIRST);
@@ -88,6 +94,26 @@ class PortalsPhaseTest {
 		// LinkedIn is only for the LinkedIn agents.
 		Mockito.verify(runner, never()).run(eq(PortalSettings.LINKEDIN), any(), any(), any());
 		Mockito.verify(search, Mockito.times(2)).search(any(), anyLong());
+	}
+
+	@Test
+	void ifChromeDoesNotOpenThereIsOneMessageAndNoAgent() throws Exception {
+		given(browser.openTab(anyString())).willThrow(new AgentStoppedException("Close the window."));
+
+		assertThat(phase().run(context)).isEqualTo(PhaseWork.Result.incomplete("No website was visited. Close the window."));
+
+		Mockito.verifyNoInteractions(runner, search, apply);
+		verify(actions).settleApplied();
+	}
+
+	@Test
+	void theWindowStaysOpenUntilAllAreDone() throws Exception {
+		phase().run(context);
+
+		InOrder order = Mockito.inOrder(browser, search, window);
+		order.verify(browser).openTab(anyString());
+		order.verify(search, Mockito.times(2)).search(any(), anyLong());
+		order.verify(window).close();
 	}
 
 	@Test
@@ -181,7 +207,7 @@ class PortalsPhaseTest {
 	}
 
 	private PortalsPhase phase() {
-		return new PortalsPhase(refreshAgent, search, apply, actions, runner, runs, settings);
+		return new PortalsPhase(browser, refreshAgent, search, apply, actions, runner, runs, settings);
 	}
 
 	private static PortalSettings portal(String name, boolean enabled) {

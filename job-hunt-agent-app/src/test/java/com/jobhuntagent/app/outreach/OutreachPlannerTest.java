@@ -104,6 +104,19 @@ class OutreachPlannerTest {
 	}
 
 	@Test
+	void saysWhyNothingWasWritten() {
+		assertThat(planner.whyNone(null)).contains("no new job");
+
+		job("1", "Lead", "Globex", 9);
+		// Known by name only, as from the research.
+		contacts.save(new Contact(null, "Kim", "Head", "Globex", null, null, ContactSource.RESEARCH, false, null));
+		assertThat(planner.whyNone(null)).contains("1 good jobs", "nobody");
+
+		person("lee", "Globex", null);
+		assertThat(planner.whyNone(null)).isEmpty();
+	}
+
+	@Test
 	void whoSaidNoIsNeverWrittenToAgain() throws Exception {
 		contacts.doNotContact(person("kim", "Globex", null));
 		job("1", "Lead", "Globex", 9);

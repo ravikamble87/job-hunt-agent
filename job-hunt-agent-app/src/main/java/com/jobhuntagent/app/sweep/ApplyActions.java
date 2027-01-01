@@ -88,6 +88,24 @@ class ApplyActions {
 		return added;
 	}
 
+	/**
+	 * Closes what waits although the job was applied to, for example by the user on the website.
+	 * An application that is not confirmed stays as it is, and so does a job the user rejected.
+	 */
+	void settleApplied() {
+		int settled = jdbcClient.sql("""
+				UPDATE action a SET status = 'DONE', updated_at = :now,
+				    result = CASE WHEN c.applied_by = 'AGENT' THEN 'The website confirmed it.' ELSE 'You had already applied to it.' END,
+				    sent_at = CAST(c.claimed_on AS timestamp) AT TIME ZONE 'Asia/Kolkata'
+				FROM application_claim c
+				WHERE a.type = 'APPLY' AND c.fingerprint = a.fingerprint AND c.status = 'APPLIED'
+				  AND a.status IN ('PROPOSED', 'APPROVED', 'FAILED') AND a.archived_at IS NULL
+				""").param("now", now()).update();
+		if (settled > 0) {
+			publisher.publishEvent(Changed.NOW);
+		}
+	}
+
 	/** Another portal may show the same job later, posted by the company itself. Not once the user has decided. */
 	private void useBetterRoutes(Collection<String> portals) {
 		jdbcClient.sql("""
