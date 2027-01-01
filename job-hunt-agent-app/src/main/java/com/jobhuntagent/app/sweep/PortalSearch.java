@@ -24,6 +24,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 import com.jobhuntagent.app.run.RunEvents;
 import com.jobhuntagent.app.settings.JobHuntSettings;
@@ -49,6 +50,9 @@ class PortalSearch {
 
 	/** What the list of results has to promise before the page of a job is opened. */
 	private static final int WORTH_READING = 4;
+
+	private static final Pattern SOFTWARE = Pattern.compile(
+			"\\b(technical|tech|software|platform|back-?end|full[- ]?stack|engineering|solutions? architect)\\b", Pattern.CASE_INSENSITIVE);
 
 	private static final int MOST_UNREADABLE = 3;
 
@@ -279,7 +283,18 @@ class PortalSearch {
 					rest();
 				}
 				runs.activity(runId, "Searching for \"" + query + "\".", null);
-				List<FoundJob> jobs = agent.search(tab, portal.url(), query);
+				List<FoundJob> jobs;
+				try {
+					jobs = agent.search(tab, portal.url(), query);
+				}
+				catch (AgentStoppedException ex) {
+					if (found.isEmpty()) {
+						throw ex;
+					}
+					// The site said stop, so no page is opened. The next search reads the best of these.
+					store(found);
+					throw new AgentStoppedException(ex.getMessage() + " I kept the " + found.size() + " jobs that I had seen before.");
+				}
 				jobs.forEach(job -> found.putIfAbsent(job.externalId(), job));
 				events.say("I searched for \"" + query + "\" and saw " + jobs.size() + " jobs.");
 			}
@@ -355,12 +370,19 @@ class PortalSearch {
 			events.say(isNew + " of the " + found.size() + " jobs are new.");
 			// Large companies post the same job many times; the best of them are enough.
 			return unread.stream()
-				.filter(candidate -> candidate.points() >= WORTH_READING)
+				.filter(candidate -> candidate.points() >= WORTH_READING || promising(candidate))
 				.sorted(Comparator.comparingInt(Candidate::points).reversed())
 				.filter(candidate -> candidate.job().company().equals(FoundJob.UNKNOWN_COMPANY) || readPerCompany.merge(JobFingerprint.company(candidate.job().company()), 1,
 						Integer::sum) <= MOST_PER_COMPANY)
 				.limit(portal.maxJobsRead())
 				.toList();
+		}
+
+		/** Some lists show only titles. "Technical Lead" may be a Java job, and only its page can tell. */
+		private static boolean promising(Candidate candidate) {
+			return candidate.points() == WORTH_READING - 1
+					&& (candidate.job().description() == null || candidate.job().description().isBlank())
+					&& SOFTWARE.matcher(candidate.job().title()).find();
 		}
 
 		/** Empty if there is no job on the page. The rules score it at once; the model may follow. */

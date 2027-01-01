@@ -1,14 +1,24 @@
 package com.jobhuntagent.app.sweep;
 
 import java.util.List;
+import java.util.Properties;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import com.jobhuntagent.app.run.AgentStoppedException;
 import com.jobhuntagent.app.settings.PortalSettings;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.FileSystemResource;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 class GeneralJobSearchAgentContractTest extends PortalJobSearchAgentContractTest {
 
@@ -59,6 +69,39 @@ class GeneralJobSearchAgentContractTest extends PortalJobSearchAgentContractTest
 		assertThat(agent().read(new PageTab(DATA.formatted(POSTING) + "<a>Apply on company site</a>"), job).orElseThrow().applyHere())
 			.isFalse();
 		assertThat(agent().read(new PageTab(DATA.formatted("{broken")), job)).isEmpty();
+	}
+
+	@Test
+	void aPageThatWasNotUnderstoodIsKept() throws Exception {
+		PageTab noList = new PageTab("<p>All new!</p>");
+		assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> agent().search(noList, PORTAL, "Java Lead"));
+		assertThat(noList.kept).isTrue();
+
+		FoundJob job = agent().search(new PageTab(results()), PORTAL, "Java Lead").getFirst();
+		PageTab noJob = new PageTab("<p>Hello</p>");
+		assertThat(agent().read(noJob, job)).isEmpty();
+		assertThat(noJob.kept).isTrue();
+	}
+
+	/** The links of the three sites on 2027-01-01 that are no jobs must not come back. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			cutshort  | /job/Technical-Lead-Globex-CtBU419k        | /jobs/startup-jobs /jobs?search=java&page=2 /company/jobs-at-globex-18-bqIU7rfZ
+			instahyre | /job-371839-java-lead-at-globex-pune/      | /jobs-in-pune/ /jobs-in-delhi-ncr/
+			wellfound | /jobs/2921538-java-lead                    | /jobs /jobs/home /jobs/applications /jobs/messages
+			""")
+	void onlyLinksToJobsAreTaken(String portal, String job, String others) throws Exception {
+		YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+		yaml.setResources(new FileSystemResource("../private.example/config/portals.yaml"));
+		Properties all = yaml.getObject();
+		String entry = all.stringPropertyNames().stream().filter(key -> key.endsWith(".name") && all.getProperty(key).equals(portal))
+			.findFirst().orElseThrow().replace(".name", "");
+		String selector = all.getProperty(entry + ".jobLink");
+
+		Document page = Jsoup.parse(Stream.concat(Stream.of(job), Stream.of(others.split(" ")))
+			.map(link -> "<a href='" + link + "'>x</a>").collect(Collectors.joining()));
+
+		assertThat(page.select(selector).eachAttr("href")).containsExactly(job);
 	}
 
 	@Test

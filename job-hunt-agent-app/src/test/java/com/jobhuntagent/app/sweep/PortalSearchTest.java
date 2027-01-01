@@ -143,6 +143,34 @@ class PortalSearchTest {
 	}
 
 	@Test
+	void whatWasFoundBeforeARefusalIsKept() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"));
+		alpha.stoppedAtSecond = "The site refused the visit (403).";
+		start(5, alpha);
+
+		AgentRun run = finished("alpha");
+		assertThat(run.status()).isEqualTo(AgentRunStatus.STOPPED);
+		assertThat(run.message()).contains("403", "kept the 1 jobs");
+		assertThat(run).extracting(AgentRun::jobsFound, AgentRun::jobsRead).containsExactly(1, 0);
+		assertThat(alpha.read).isEmpty();
+
+		alpha.stoppedAtSecond = null;
+		search.start();
+		finished("alpha");
+		assertThat(alpha.read).containsExactly("1");
+	}
+
+	@Test
+	void aTitleThatMayBeSoftwareIsOpenedAfterTheClearOnes() throws Exception {
+		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Technical Lead"), job("alpha", "2", "Sales Lead"),
+				job("alpha", "3", "Software Tester"), job("alpha", "4", "Java Lead"));
+		start(10, alpha);
+		finished("alpha");
+
+		assertThat(alpha.read).containsExactly("4", "1");
+	}
+
+	@Test
 	void severalUnreadablePagesAreAReasonToStop() throws Exception {
 		FakeAgent alpha = new FakeAgent("alpha", job("alpha", "1", "Java Lead"), job("alpha", "2", "Java Lead"),
 				job("alpha", "3", "Java Lead"), job("alpha", "4", "Java Lead"));
@@ -371,6 +399,8 @@ class PortalSearchTest {
 
 		private String stopped;
 
+		private volatile String stoppedAtSecond;
+
 		private boolean broken;
 
 		private boolean unreadable;
@@ -391,6 +421,9 @@ class PortalSearchTest {
 			gate.await();
 			if (stopped != null) {
 				throw new AgentStoppedException(stopped);
+			}
+			if (stoppedAtSecond != null && query.equals("second")) {
+				throw new AgentStoppedException(stoppedAtSecond);
 			}
 			if (broken) {
 				throw new IllegalStateException("broken");

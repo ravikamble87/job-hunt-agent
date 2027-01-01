@@ -61,6 +61,8 @@ abstract class PortalJobSearchAgentContractTest {
 
 		String lastUrl;
 
+		boolean kept;
+
 		PageTab(String html) {
 			this.html = html;
 		}
@@ -74,6 +76,11 @@ abstract class PortalJobSearchAgentContractTest {
 		@Override
 		public LoadedPage scroll() {
 			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void keepPage() {
+			kept = true;
 		}
 
 		@Override

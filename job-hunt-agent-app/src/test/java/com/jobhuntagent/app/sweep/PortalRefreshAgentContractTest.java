@@ -57,6 +57,7 @@ abstract class PortalRefreshAgentContractTest {
 			assertThat(outcome.message()).contains("look at your profile");
 		});
 		assertThat(tab.uploaded).hasSize(2);
+		assertThat(tab.kept).isTrue();
 	}
 
 	@Test

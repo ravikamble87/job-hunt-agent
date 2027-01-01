@@ -36,4 +36,5 @@ selectors in `LinkedInPages`; nothing else knows them.
 The page of a job is read from its `JobPosting` data for search engines. A portal without it needs a class of its own that
 implements `PortalJobSearchAgent`, like `NaukriAgent`.
 
-If a page is not understood while applying, the app keeps it in `private/browser-profile/page-not-understood.html`.
+If a page is not understood, the app keeps it in `private/browser-profile/page-not-understood-<site>.html`, the last one of
+each site.

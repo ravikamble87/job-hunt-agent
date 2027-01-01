@@ -30,7 +30,4 @@ public interface ApplyTab extends PortalTab {
 	/** Replaces the text of a field, chosen like in {@link #click}. */
 	void type(String selector, String text) throws AgentStoppedException, InterruptedException;
 
-	/** Keeps the page on this computer, to find out later why it was not understood. */
-	void keepPage() throws AgentStoppedException, InterruptedException;
-
 }

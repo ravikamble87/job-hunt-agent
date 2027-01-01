@@ -16,6 +16,9 @@ public interface PortalTab extends AutoCloseable {
 	/** Moves down on the open page, so that it loads more, and returns the page. */
 	LoadedPage scroll() throws AgentStoppedException, InterruptedException;
 
+	/** Keeps the page on this computer, to find out later why it was not understood. */
+	void keepPage() throws AgentStoppedException, InterruptedException;
+
 	@Override
 	void close();
 

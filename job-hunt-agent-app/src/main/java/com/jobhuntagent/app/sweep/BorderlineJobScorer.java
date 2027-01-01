@@ -69,7 +69,8 @@ class BorderlineJobScorer implements JobMatchScorer {
 		try {
 			String reply = work.ask(new Caller(AgentType.JOB_SCORER, job.subject(), events),
 					LlmRequest.json(LlmTask.SCORE, prompt(job, byRules), SCHEMA), String::strip, List.of(usable()),
-					question(job)).text();
+					// No second model: it took its own opinion for a mistake of the first. The limit below is the check.
+					null).text();
 			JsonNode answer = jsonMapper.readTree(reply);
 			if (!answer.path("score").isInt()) {
 				return withReason(byRules, "the AI gave no usable score");
@@ -99,17 +100,6 @@ class BorderlineJobScorer implements JobMatchScorer {
 				return Optional.of("The answer is not valid JSON.");
 			}
 		};
-	}
-
-	/** The other model sees the job too, or it could only judge the style of the reason. */
-	private String question(FoundJob job) {
-		String text = job.description().strip();
-		return """
-				It rated from 0 to 10 how well a job fits a candidate with %d years of experience and these skills: %s. \
-				A rating is wrong only if it is more than 3 points off, or if its reason contradicts the job.
-				The job is "%s": %s
-				""".formatted(settings.experienceYears(), String.join(", ", skills.names()), job.title(),
-				text.substring(0, Math.min(text.length(), 2500)));
 	}
 
 	private String prompt(FoundJob job, JobScore byRules) {

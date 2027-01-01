@@ -99,6 +99,7 @@ class ResumeRefreshAgent implements PortalRefreshAgent {
 					return "Your profile is fresh again.";
 				}
 			}
+			tab.keepPage();
 			throw new AgentStoppedException(
 					"I uploaded your resume, but the page does not say so. Please look at your profile on " + portal.name() + ".");
 		}
@@ -107,6 +108,7 @@ class ResumeRefreshAgent implements PortalRefreshAgent {
 	private static void open(ApplyTab tab, Refresh pages) throws AgentStoppedException, InterruptedException {
 		LoadedPage page = tab.load(pages.url(), pages.expected());
 		if (!page.complete()) {
+			tab.keepPage();
 			throw new AgentStoppedException("I do not see your profile. Perhaps you need to sign in: run scripts\\sign-in.ps1.");
 		}
 	}

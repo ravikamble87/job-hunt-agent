@@ -43,7 +43,10 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 
 	private static final Logger log = LoggerFactory.getLogger(ChromePortalBrowser.class);
 
-	static final String KEPT_PAGE = "page-not-understood.html";
+	/** One per site, because several are visited at the same time. */
+	static String keptPage(String host) {
+		return "page-not-understood-" + host + ".html";
+	}
 
 	private static final double PAGE_TIMEOUT_MS = 30_000;
 
@@ -340,12 +343,12 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 			return visible;
 		}
 
-		/** In the folder of the profile, which is private already. The next one replaces it. */
+		/** In the folder of the profile, which is private already. The next one of the site replaces it. */
 		@Override
 		public void keepPage() throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
 				try {
-					Files.writeString(profile.resolve(KEPT_PAGE), page.content());
+					Files.writeString(profile.resolve(keptPage(host)), page.content());
 				}
 				catch (IOException ex) {
 					log.warn("The page could not be kept", ex);

@@ -71,6 +71,7 @@ class GeneralJobSearchAgent implements PortalJobSearchAgent {
 		String words = URLEncoder.encode(query.toLowerCase(Locale.ROOT).strip(), StandardCharsets.UTF_8).replace("+", "%20");
 		LoadedPage page = tab.load(portal.searchUrl().replace("{query}", words), portal.jobLink());
 		if (!page.complete()) {
+			tab.keepPage();
 			throw new AgentStoppedException("I see no jobs in the results. The page may look different than expected, or "
 					+ "you need to sign in: run scripts\\sign-in.ps1.");
 		}
@@ -85,6 +86,7 @@ class GeneralJobSearchAgent implements PortalJobSearchAgent {
 			}
 		}
 		if (jobs.isEmpty()) {
+			tab.keepPage();
 			throw new AgentStoppedException("The list of results looks different than expected.");
 		}
 		return List.copyOf(jobs.values());
@@ -119,11 +121,15 @@ class GeneralJobSearchAgent implements PortalJobSearchAgent {
 	@Override
 	public Optional<JobDetails> read(PortalTab tab, FoundJob job) throws AgentStoppedException, InterruptedException {
 		Document page = Jsoup.parse(tab.load(job.url(), JOB_DATA).html());
-		return page.select(JOB_DATA)
+		Optional<JobDetails> details = page.select(JOB_DATA)
 			.stream()
 			.flatMap(script -> postings(parse(script.data())))
 			.findFirst()
 			.map(data -> details(page, data));
+		if (details.isEmpty()) {
+			tab.keepPage();
+		}
+		return details;
 	}
 
 	private JobDetails details(Document page, JsonNode data) {

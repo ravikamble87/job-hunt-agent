@@ -89,6 +89,10 @@ class FakeLinkedIn implements PortalBrowser {
 			}
 
 			@Override
+			public void keepPage() {
+			}
+
+			@Override
 			public void close() {
 			}
 

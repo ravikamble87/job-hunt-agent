@@ -57,7 +57,7 @@ class ChromePortalBrowserContractTest extends PortalBrowserContractTest {
 			tab.keepPage();
 		}
 
-		assertThat(profile.resolve(ChromePortalBrowser.KEPT_PAGE)).content().contains("<html>");
+		assertThat(profile.resolve("page-not-understood-portal.example.com.html")).content().contains("<html>");
 	}
 
 	@Test
