@@ -37,7 +37,8 @@ jobhunt:
        refresh: {url: "https://www.instahyre.com/candidate/profile/", resumeInput: "#resume-input", proof: ["Last updated on {MMM dd, yyyy}", "Last updated on {MMM d, yyyy}", "Last updated on {d MMM yyyy}", "Last updated on {d MMM, yyyy}", "Last updated on {dd-MM-yyyy}"]}}
     - {name: wellfound, url: "https://wellfound.com", applyMethods: [QUICK], searchUrl: "https://wellfound.com/jobs?q={query}", jobLink: "a[href*='/jobs/1'], a[href*='/jobs/2'], a[href*='/jobs/3'], a[href*='/jobs/4'], a[href*='/jobs/5'], a[href*='/jobs/6'], a[href*='/jobs/7'], a[href*='/jobs/8'], a[href*='/jobs/9']",
        refresh: {url: "https://wellfound.com/profile/edit/resume", resumeInput: "input[type=file]", proof: ["Your resume has been updated!"]}}
-    - {name: weekday, url: "https://www.weekday.works", applyMethods: [QUICK], searchUrl: "https://jobs.weekday.works/?q={query}"}
+    - {name: weekday, url: "https://www.weekday.works", applyMethods: [QUICK], searchQueries: [Java], jobLink: "h3 a[href^='/']",
+       searchUrl: "https://jobs.weekday.works/?filters=%7B%22locations%22%3A%5B%22India%22%5D%2C%22skills%22%3A%5B%22{query}%22%5D%7D"}
     - {name: iimjobs, url: "https://www.iimjobs.com", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.iimjobs.com/search/{query}-jobs?posting=3", jobLink: "a[href*='/j/']"}
     # LinkedIn is visited only by the LinkedIn agents. LinkedIn forbids automation and may restrict
     # your account; set enabled to false if you do not accept that.

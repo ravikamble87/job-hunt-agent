@@ -1,5 +1,7 @@
 package com.jobhuntagent.app.sweep;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
 import java.util.stream.Collectors;
@@ -15,6 +17,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.springframework.core.io.FileSystemResource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -102,6 +107,34 @@ class GeneralJobSearchAgentContractTest extends PortalJobSearchAgentContractTest
 			.map(link -> "<a href='" + link + "'>x</a>").collect(Collectors.joining()));
 
 		assertThat(page.select(selector).eachAttr("href")).containsExactly(job);
+	}
+
+	/** Weekday ignores search words without an account, but its filter for a skill is public. */
+	@Test
+	void weekdayIsSearchedBySkill() throws Exception {
+		YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+		yaml.setResources(new FileSystemResource("../private.example/config/portals.yaml"));
+		PortalSettings weekday = new Binder(new MapConfigurationPropertySource(yaml.getObject()))
+			.bind("jobhunt.portals", Bindable.listOf(PortalSettings.class)).get().stream()
+			.filter(portal -> portal.name().equals("weekday")).findFirst().orElseThrow();
+		PageTab tab = new PageTab("""
+				<a href='/'>Home</a><a href='https://www.weekday.works/go/day'>Day</a>
+				<h3><a href='/globex-java-lead-hsrv'>Java Lead</a></h3><h3><a href='https://elsewhere.example.com/'>News</a></h3>""");
+
+		List<FoundJob> jobs = new GeneralJobSearchAgent(weekday, JsonMapper.shared()).search(tab, weekday.url(),
+				weekday.searchQueries().getFirst());
+
+		assertThat(URLDecoder.decode(tab.lastUrl, StandardCharsets.UTF_8))
+			.isEqualTo("https://jobs.weekday.works/?filters={\"locations\":[\"India\"],\"skills\":[\"java\"]}");
+		assertThat(jobs).extracting(FoundJob::title).containsExactly("Java Lead");
+	}
+
+	@Test
+	void aCityWrittenAsARegionIsRead() throws Exception {
+		FoundJob job = agent().search(new PageTab(results()), PORTAL, "Java Lead").getFirst();
+		String page = DATA.formatted(POSTING.replaceFirst("addressLocality", "addressRegion"));
+
+		assertThat(agent().read(new PageTab(page), job).orElseThrow().location()).isEqualTo("Pune, Hyderabad");
 	}
 
 	@Test

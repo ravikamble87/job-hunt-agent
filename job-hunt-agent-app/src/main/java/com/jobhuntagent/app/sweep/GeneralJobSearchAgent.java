@@ -161,6 +161,10 @@ class GeneralJobSearchAgent implements PortalJobSearchAgent {
 		(locations.isArray() ? locations.valueStream() : Stream.of(locations)).forEach(place -> {
 			JsonNode address = place.path("address");
 			String city = address.isString() ? address.asString("") : address.path("addressLocality").asString("");
+			if (city.isBlank()) {
+				// Weekday writes its cities here.
+				city = address.path("addressRegion").asString("");
+			}
 			if (!city.isBlank()) {
 				places.add(city.strip());
 			}
