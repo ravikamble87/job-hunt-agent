@@ -21,6 +21,9 @@ public interface ApplyTab extends PortalTab {
 	/** Clicks the button or link with exactly these words on it, in any case. */
 	void clickButton(String words) throws AgentStoppedException, InterruptedException;
 
+	/** How many buttons and links with exactly these words can be seen. {@link #clickButton} needs one. */
+	int visibleButtons(String words) throws AgentStoppedException, InterruptedException;
+
 	/** Puts a file into a file field, which portals often hide. There has to be exactly one. */
 	void upload(String selector, Path file) throws AgentStoppedException, InterruptedException;
 

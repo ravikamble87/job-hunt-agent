@@ -85,6 +85,11 @@ class FakeWebsites implements PortalBrowser {
 		}
 
 		@Override
+		public int visibleButtons(String words) {
+			return 1;
+		}
+
+		@Override
 		public void click(String selector) {
 			if (selector.toLowerCase(Locale.ROOT).contains("send")) {
 				sent.add("linkedin " + typed);

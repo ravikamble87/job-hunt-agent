@@ -14,6 +14,8 @@ import com.jobhuntagent.app.sweep.PortalApplier.Unclear;
 import com.jobhuntagent.app.sweep.PortalApplierContractTest.ScriptedTab;
 import com.jobhuntagent.domain.ApplyMethod;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +48,26 @@ class GeneralApplierTest {
 		assertThatExceptionOfType(AgentStoppedException.class)
 			.isThrownBy(() -> applier.prepare(new ScriptedTab(JOB + "<a href='/login'>Sign in</a>"), URL))
 			.withMessageContaining("signed in");
+	}
+
+	/** Found out before the job is reserved, or nobody could say that nothing was sent. */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', textBlock = """
+			<button>Apply</button><a href='#'>Apply</a> | 2 buttons
+			<button hidden>Apply</button>               | cannot see it
+			""")
+	void withoutOneClearButtonTheJobIsLeftToTheUser(String buttons, String reason) throws Exception {
+		ScriptedTab tab = new ScriptedTab("<h1>Lead</h1>" + buttons);
+
+		assertThat(applier.prepare(tab, URL)).isInstanceOfSatisfying(LeftToUser.class,
+				left -> assertThat(left.reason()).contains(reason));
+		assertThat(tab.kept).isTrue();
+		assertThat(tab.actions).isEmpty();
+	}
+
+	@Test
+	void aHiddenSecondButtonDoesNotMatter() throws Exception {
+		assertThat(applier.prepare(new ScriptedTab(JOB + "<button hidden>Apply</button>"), URL)).isEqualTo(new Ready());
 	}
 
 	@Test

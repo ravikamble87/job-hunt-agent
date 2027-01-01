@@ -43,6 +43,8 @@ abstract class PortalBrowserContractTest {
 		page("/upload", 200, "<input id=cv type=file style='display:none' onchange='out.innerText = \"Got \" + this.files[0].name'>"
 				+ "<button onclick='cv.click()'>Replace resume</button><a href='#' onclick='out.innerText = \"Saved\"'> Save </a>"
 				+ "<button>Save as (2.0)?</button><p id=out></p>");
+		page("/buttons", 200, "<button>Apply</button><a href='#'> apply </a><button style='display:none'>Apply</button>"
+				+ "<button>Apply later</button><button style='display:none'>Send</button>");
 		page("/empty", 200, "<p>Nothing</p>");
 		page("/captcha", 200, "<p>Are you a human?</p>");
 		page("/refused", 403, "<p>No</p>");
@@ -83,6 +85,17 @@ abstract class PortalBrowserContractTest {
 			for (String selector : List.of(".two", "#hidden", "#missing")) {
 				assertThatExceptionOfType(AgentStoppedException.class).isThrownBy(() -> tab.click(selector));
 			}
+		}
+	}
+
+	@Test
+	void countsTheButtonsThatCanBeSeen() throws Exception {
+		try (ApplyTab tab = browser().openTabToApply(site)) {
+			tab.load(site + "/buttons", "button");
+
+			assertThat(tab.visibleButtons("Apply")).isEqualTo(2);
+			assertThat(tab.visibleButtons("apply later")).isEqualTo(1);
+			assertThat(tab.visibleButtons("Send")).isZero();
 		}
 	}
 

@@ -102,6 +102,11 @@ class BrowserLinkedInMessengerContractTest extends LinkedInMessengerContractTest
 		}
 
 		@Override
+		public int visibleButtons(String words) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
 		public void clickButton(String words) {
 			throw new UnsupportedOperationException();
 		}

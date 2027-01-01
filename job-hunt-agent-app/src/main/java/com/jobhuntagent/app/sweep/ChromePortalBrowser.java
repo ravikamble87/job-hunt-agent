@@ -291,9 +291,14 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		@Override
 		public void clickButton(String words) throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
-				button(words).click(new Locator.ClickOptions().setTimeout(elementTimeoutMs));
+				only(buttons(words)).click(new Locator.ClickOptions().setTimeout(elementTimeoutMs));
 				return null;
 			});
+		}
+
+		@Override
+		public int visibleButtons(String words) throws AgentStoppedException, InterruptedException {
+			return onThread(() -> visible(buttons(words)).count());
 		}
 
 		@Override
@@ -311,7 +316,7 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		@Override
 		public void uploadWithButton(String words, Path file) throws AgentStoppedException, InterruptedException {
 			onThread(() -> {
-				Locator button = button(words);
+				Locator button = only(buttons(words));
 				try {
 					page.waitForFileChooser(new Page.WaitForFileChooserOptions().setTimeout(elementTimeoutMs), button::click)
 						.setFiles(file);
@@ -323,12 +328,12 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 			});
 		}
 
-		private Locator button(String words) throws AgentStoppedException {
+		private Locator buttons(String words) {
 			// Chrome reads the pattern, and does not know the \\Q of Java.
 			Pattern whole = Pattern.compile("^\\s*" + words.replaceAll("[\\\\^$.|?*+()\\[\\]{}/]", "\\\\$0") + "\\s*$",
 					Pattern.CASE_INSENSITIVE);
-			return only(page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(whole))
-				.or(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(whole))));
+			return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(whole))
+				.or(page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(whole)));
 		}
 
 		private Locator only(String selector) throws AgentStoppedException {
@@ -336,11 +341,15 @@ class ChromePortalBrowser implements PortalBrowser, AutoCloseable {
 		}
 
 		private static Locator only(Locator all) throws AgentStoppedException {
-			Locator visible = all.locator("visible=true");
+			Locator visible = visible(all);
 			if (visible.count() != 1) {
 				throw new AgentStoppedException("The page looks different than expected.");
 			}
 			return visible;
+		}
+
+		private static Locator visible(Locator all) {
+			return all.locator("visible=true");
 		}
 
 		/** In the folder of the profile, which is private already. The next one of the site replaces it. */

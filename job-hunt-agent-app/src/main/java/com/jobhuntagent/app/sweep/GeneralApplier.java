@@ -71,10 +71,17 @@ class GeneralApplier implements PortalApplier {
 		if (says(page, pages.confirmation()) || !buttons(page, pages.alreadyApplied()).isEmpty()) {
 			return new Applied();
 		}
-		return switch (buttons(page, pages.button()).size()) {
-			case 0 -> new LeftToUser("I see no button to apply. The job may be closed, or one applies on another website.");
-			default -> new Ready();
-		};
+		if (buttons(page, pages.button()).isEmpty()) {
+			return new LeftToUser("I see no button to apply. The job may be closed, or one applies on another website.");
+		}
+		// The click needs exactly one. Afterwards the job is reserved, and then nobody could say that nothing was sent.
+		int visible = tab.visibleButtons(pages.button());
+		if (visible != 1) {
+			tab.keepPage();
+			return new LeftToUser((visible == 0) ? "The button to apply is there, but I cannot see it."
+					: "I see " + visible + " buttons to apply and do not know which one is right.");
+		}
+		return new Ready();
 	}
 
 	@Override

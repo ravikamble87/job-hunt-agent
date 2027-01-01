@@ -156,6 +156,15 @@ abstract class PortalApplierContractTest {
 			current = Math.min(current + 1, pages.size() - 1);
 		}
 
+		/** Invented pages hide a button with the attribute "hidden". */
+		@Override
+		public int visibleButtons(String words) {
+			return (int) GeneralApplier.buttons(org.jsoup.Jsoup.parse(pages.get(current)), words)
+				.stream()
+				.filter(button -> !button.hasAttr("hidden"))
+				.count();
+		}
+
 		@Override
 		public void upload(String selector, java.nio.file.Path file) {
 			assertThat(org.jsoup.Jsoup.parse(pages.get(current)).select(selector)).hasSize(1);
