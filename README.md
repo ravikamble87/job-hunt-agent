@@ -164,6 +164,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [2026-12-31: the complete build](docs/dev-log/2026-12-31-phase-2-complete-build.md) and the [audit](docs/dev-log/2026-12-31-audit.md) before it
 - [First run fixes](docs/dev-log/2027-01-01-phase-2-first-run-fixes.md): one message instead of nine when Chrome is busy, old ticks that were already applied to, and a check that sees the whole text
 - [Portals seen live](docs/dev-log/2027-01-01-phase-2-portals-seen-live.md): real job links instead of menus, scores without a second opinion, and every page that was not understood is kept
+- [The date on Instahyre](docs/dev-log/2027-01-01-phase-2-instahyre-date.md): "Jan 01" is today too, so the resume is uploaded once
 
 ## Architecture decisions
 
