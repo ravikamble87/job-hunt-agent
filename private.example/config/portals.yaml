@@ -28,7 +28,7 @@ jobhunt:
     - {name: naukri, url: "https://www.naukri.com", applyMethods: [BULK, QUICK],
        refresh: {url: "https://www.naukri.com/mnjuser/profile", resumeInput: "#attachCV", proof: ["Uploaded on {MMM dd, yyyy}", "Profile last updated - Today"]}}
     - {name: foundit, url: "https://www.foundit.in", applyMethods: [BULK, QUICK], searchUrl: "https://www.foundit.in/srp/results?query={query}", jobLink: "a[href*='/job/']"}
-    - {name: indeed, url: "https://in.indeed.com", applyMethods: [EASY_APPLY], searchUrl: "https://in.indeed.com/jobs?q={query}&sort=date", jobLink: "a[data-jk]"}
+    - {name: indeed, url: "https://in.indeed.com", applyMethods: [EASY_APPLY], searchQueries: [Java Technical Lead], searchUrl: "https://in.indeed.com/jobs?q={query}&sort=date", jobLink: "a[data-jk]"}
     - {name: hirist, url: "https://www.hirist.com", applyMethods: [ONE_BY_ONE], searchUrl: "https://www.hirist.com/search/{query}-jobs?posting=3", jobLink: "a[href*='/j/']",
        refresh: {url: "https://www.hirist.com/registration/addPersonalDetails", resumeInput: "input[type=file]", proof: ["Uploaded On: {dd-MM-yyyy}"]},
        apply: {button: Apply, confirmation: application has been submitted successfully}}

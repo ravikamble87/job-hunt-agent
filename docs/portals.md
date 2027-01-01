@@ -17,6 +17,7 @@ explained in `private.example/config/portals.yaml`.
   declaration to be ticked.
 - **Weekday is searched by skill**, not by job title: its search box needs an account, its filter does not. So
   `searchQueries` has to name a skill as Weekday writes it. Only the first 20 quick-apply jobs in India are seen.
+- **Indeed is searched once a day**, because it refused the second search (403) and the app then opened no job at all.
 - **Indeed is not refreshed** because its page has not accepted a file from a program so far.
 - **Foundit is not refreshed** because its page does not say that an upload has worked, so it could not be verified.
 

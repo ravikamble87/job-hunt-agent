@@ -168,6 +168,7 @@ This project is built from scratch, step by step. Each entry in [`docs/dev-log/`
 - [Weekday by skill](docs/dev-log/2027-01-01-phase-2-weekday-by-skill.md): the public filter instead of a search box that needs an account
 - [Choices in the chat of Naukri](docs/dev-log/2027-01-01-phase-2-naukri-choices.md): questions with choices are answered although a hidden text box is there
 - [One clear button to apply](docs/dev-log/2027-01-01-phase-2-one-apply-button.md): the app looks for it before it reserves the job, so "not sure" stays rare
+- [One search on Indeed](docs/dev-log/2027-01-01-phase-2-one-search-on-indeed.md): the site refuses the second one, and then no job was opened
 
 ## Architecture decisions
 
